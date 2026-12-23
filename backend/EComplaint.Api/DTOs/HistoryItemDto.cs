@@ -1,0 +1,43 @@
+namespace EComplaint.Api.DTOs;
+
+/// <summary>
+/// Read-only role-filtered complaint history record aggregating FIR, Mukhbir verification,
+/// officer assignment/schedule, reminder, and evidence metadata.
+/// </summary>
+public sealed record HistoryItemDto(
+    int ComplaintId,
+    int ComplainantId,
+    string ComplainantName,
+    int AreaId,
+    string AreaName,
+    string StationName,
+    string CategoryName,
+    string SeverityLevel,
+    DateTime IncidentDateTime,
+    string? Landmark,
+    string ComplaintStatus,
+    string DerivedLifecycleStatus,
+    DateTime ComplaintCreatedAt,
+    int? FirId,
+    string? FirNumber,
+    string? StationInstruction,
+    DateTime? FirRegisteredAt,
+    int? NotificationId,
+    int? MukhbirUserId,
+    string? MukhbirName,
+    string? MukhbirResponseStatus,
+    string? MukhbirRemarks,
+    DateTime? MukhbirRespondedAt,
+    DateTime? NotificationCreatedAt,
+    int? ScheduleId,
+    int? AssignedOfficerId,
+    string? OfficerName,
+    string? BadgeNumber,
+    string? OfficerRank,
+    DateTime? ScheduledDateTime,
+    string? ScheduleType,
+    string? CaseStatus,
+    DateTime? NextReminderAt,
+    int? ReminderCount,
+    string? ReminderStatus,
+    IReadOnlyList<EvidenceItemDto> EvidenceFiles);

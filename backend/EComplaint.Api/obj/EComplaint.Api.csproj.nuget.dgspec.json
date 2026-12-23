@@ -1,20 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {}
+    "C:\\Users\\MAS LAPTOP\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {}
   },
   "projects": {
-    "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {
+    "C:\\Users\\MAS LAPTOP\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
+        "projectUniqueName": "C:\\Users\\MAS LAPTOP\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
         "projectName": "EComplaint.Api",
-        "projectPath": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
-        "packagesPath": "C:\\Users\\ARSAL\\.nuget\\packages\\",
-        "outputPath": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\obj\\",
+        "projectPath": "C:\\Users\\MAS LAPTOP\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
+        "packagesPath": "C:\\Users\\MAS LAPTOP\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\MAS LAPTOP\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "C:\\Users\\ARSAL\\AppData\\Roaming\\NuGet\\NuGet.Config"
+          "C:\\Users\\MAS LAPTOP\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -39,7 +39,7 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.300"
+        "SdkAnalysisLevel": "10.0.400"
       },
       "frameworks": {
         "net10.0": {
@@ -74,7 +74,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.302/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.AspNetCore": "(,10.0.32767]",
             "Microsoft.AspNetCore.Antiforgery": "(,10.0.32767]",
