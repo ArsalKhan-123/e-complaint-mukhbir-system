@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 using EComplaint.Api.DTOs;
 
 namespace EComplaint.Api.Models;
@@ -50,3 +51,24 @@ public sealed class Mukhbir : User
             Route: "/dashboard?section=response-history")
     ];
 }
+=======
+namespace EComplaint.Api.Models;
+
+public class Mukhbir : User
+{
+    public Mukhbir()
+    {
+        Role = "Mukhbir";
+    }
+
+    public override List<string> GetDashboardSections()
+    {
+        return new List<string>
+        {
+            "Pending Area Complaints",
+            "Verify / Flag Incident",
+            "Verification Audit History"
+        };
+    }
+}
+>>>>>>> origin/main
