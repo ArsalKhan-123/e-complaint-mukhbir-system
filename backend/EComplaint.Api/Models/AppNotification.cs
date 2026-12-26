@@ -1,33 +1,11 @@
+namespace EComplaint.Api.Models;
 
-using System;
-
-namespace EComplaintBackend.Models
+public class AppNotification
 {
-    public class AppNotification
-    {
-        public int NotificationId { get; set; }
-
-        public int ReminderId { get; set; }
-
-        public string Message { get; set; }
-
-        public DateTime CreatedAt { get; set; }
-
-        public bool IsRead { get; set; }
-
-        public AppNotification()
-        {
-            Message = string.Empty;
-            CreatedAt = DateTime.Now;
-            IsRead = false;
-        }
-
-        public AppNotification(int reminderId, string message)
-        {
-            ReminderId = reminderId;
-            Message = message;
-            CreatedAt = DateTime.Now;
-            IsRead = false;
-        }
-    }
+    public int NotificationId { get; set; }
+    public int UserId { get; set; }
+    public int? ReminderId { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public bool IsRead { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

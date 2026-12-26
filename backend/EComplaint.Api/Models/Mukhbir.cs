@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 using EComplaint.Api.DTOs;
 
 namespace EComplaint.Api.Models;
@@ -33,42 +32,21 @@ public sealed class Mukhbir : User
             Key: "pending-verifications",
             Title: "Pending Area Verifications",
             Description: "View complaints in your assigned area awaiting Mukhbir verification.",
-            Route: "/dashboard?section=pending-verifications"),
+            Route: "/verification"),
         new DashboardSectionDto(
             Key: "verification-log",
             Title: "My Verification Log",
             Description: "Audit your past Verified, Rejected, and Flagged verification decisions and remarks.",
-            Route: "/dashboard?section=verification-log"),
+            Route: "/verification?tab=history"),
         new DashboardSectionDto(
             Key: "area-statistics",
             Title: "Area Statistics",
             Description: "Monitor complaint volume and crime category breakdowns for your area.",
-            Route: "/dashboard?section=area-statistics"),
+            Route: "/complaints"),
         new DashboardSectionDto(
             Key: "response-history",
             Title: "Response History",
             Description: "Review historical notification response turnaround and outcomes.",
-            Route: "/dashboard?section=response-history")
+            Route: "/complaints")
     ];
 }
-=======
-namespace EComplaint.Api.Models;
-
-public class Mukhbir : User
-{
-    public Mukhbir()
-    {
-        Role = "Mukhbir";
-    }
-
-    public override List<string> GetDashboardSections()
-    {
-        return new List<string>
-        {
-            "Pending Area Complaints",
-            "Verify / Flag Incident",
-            "Verification Audit History"
-        };
-    }
-}
->>>>>>> origin/main

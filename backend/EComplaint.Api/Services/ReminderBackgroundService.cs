@@ -1,76 +1,74 @@
+using EComplaint.Api.Services;
 
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
+namespace EComplaint.Api.Services;
 
-namespace EComplaintBackend.Services
+public sealed class ReminderBackgroundService : BackgroundService
 {
-    public class ReminderBackgroundService : BackgroundService
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<ReminderBackgroundService> _logger;
+
+    public ReminderBackgroundService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<ReminderBackgroundService> logger)
     {
-        private readonly ReminderService _reminderService;
-        private readonly NotificationService _notificationService;
-        private readonly ILogger<ReminderBackgroundService> _logger;
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
 
-        public ReminderBackgroundService(
-            ReminderService reminderService,
-            NotificationService notificationService,
-            ILogger<ReminderBackgroundService> logger)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _logger.LogInformation("Reminder background service started.");
+
+        while (!stoppingToken.IsCancellationRequested)
         {
-            _reminderService = reminderService;
-            _notificationService = notificationService;
-            _logger = logger;
-        }
-
-        protected override async Task ExecuteAsync(
-            CancellationToken stoppingToken)
-        {
-            _logger.LogInformation(
-                "Reminder Background Service started.");
-
-            while (!stoppingToken.IsCancellationRequested)
+            try
             {
-                try
+                using var scope = _scopeFactory.CreateScope();
+                var reminderService = scope.ServiceProvider.GetRequiredService<ReminderService>();
+                var notificationService = scope.ServiceProvider.GetRequiredService<NotificationService>();
+
+                var dueReminders = await reminderService.ProcessDueRemindersAsync(
+                    DateTime.UtcNow,
+                    batchSize: 100,
+                    cancellationToken: stoppingToken);
+
+                foreach (var reminder in dueReminders)
                 {
-                    List<Models.ReminderItem> dueReminders =
-                        _reminderService.ProcessDueReminders(
-                            DateTime.UtcNow);
+                    var message =
+                        $"Reminder: schedule #{reminder.ScheduleId} (reminder #{reminder.ReminderId}) is due for follow-up.";
 
-                    foreach (var reminder in dueReminders)
-                    {
-                        string message =
-                            $"Your case schedule reminder is due. Schedule ID: {reminder.ScheduleId}.";
-
-                        _notificationService.AddNotification(
-                            reminder.ReminderId,
-                            message);
-
-                        _logger.LogInformation(
-                            "Reminder {ReminderId} processed for Schedule {ScheduleId}.",
-                            reminder.ReminderId,
-                            reminder.ScheduleId);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(
-                        ex,
-                        "Error occurred while processing reminders.");
-                }
-
-                try
-                {
-                    await Task.Delay(
-                        TimeSpan.FromMinutes(1),
+                    await notificationService.AddNotificationAsync(
+                        reminder.UserId,
+                        reminder.ReminderId,
+                        message,
                         stoppingToken);
-                }
-                catch (OperationCanceledException)
-                    when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
+
+                    _logger.LogInformation(
+                        "Processed reminder {ReminderId} for schedule {ScheduleId} and notified user {UserId}.",
+                        reminder.ReminderId,
+                        reminder.ScheduleId,
+                        reminder.UserId);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error while processing due case reminders.");
+            }
 
-            _logger.LogInformation(
-                "Reminder Background Service stopped.");
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
         }
+
+        _logger.LogInformation("Reminder background service stopped.");
     }
 }

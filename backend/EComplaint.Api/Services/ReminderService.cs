@@ -1,243 +1,227 @@
-
-using System;
-using System.Collections.Generic;
 using System.Data;
-using EComplaintBackend.Data;
-using EComplaintBackend.Models;
+using EComplaint.Api.Models;
+using EComplaint.Api.Repositories;
 using Microsoft.Data.SqlClient;
 
-namespace EComplaintBackend.Services
+namespace EComplaint.Api.Services;
+
+public sealed class ReminderService
 {
-    public class ReminderService
+    private readonly DatabaseConnectionFactory _dbFactory;
+
+    public ReminderService(DatabaseConnectionFactory dbFactory)
     {
-        private readonly DatabaseConnection _databaseConnection;
+        _dbFactory = dbFactory;
+    }
 
-        public ReminderService(DatabaseConnection databaseConnection)
+    public async Task<bool> AddReminderAsync(
+        ReminderItem reminder,
+        CancellationToken cancellationToken = default)
+    {
+        if (reminder is null ||
+            reminder.UserId <= 0 ||
+            reminder.ScheduleId <= 0 ||
+            reminder.NextReminderAt == DateTime.MinValue)
         {
-            _databaseConnection = databaseConnection;
+            return false;
         }
 
-        public bool AddReminder(ReminderItem reminder)
+        try
         {
-            if (reminder == null ||
-                reminder.UserId <= 0 ||
-                reminder.ScheduleId <= 0 ||
-                reminder.NextReminderAt == DateTime.MinValue)
+            await using var connection = _dbFactory.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+
+            const string ownershipSql = """
+                SELECT COUNT(*)
+                FROM dbo.CaseSchedules AS s
+                INNER JOIN dbo.PoliceOfficers AS p
+                    ON s.AssignedOfficerId = p.OfficerId
+                WHERE s.ScheduleId = @ScheduleId
+                  AND p.UserId = @UserId
+                  AND p.IsActive = 1
+                  AND s.CaseStatus = N'Pending';
+                """;
+
+            await using (var checkCommand = new SqlCommand(ownershipSql, connection))
             {
-                return false;
-            }
-
-            try
-            {
-                using SqlConnection connection =
-                    _databaseConnection.GetConnection();
-
-                string query = @"
-                    SELECT COUNT(*)
-                    FROM dbo.CaseSchedules S
-                    INNER JOIN dbo.PoliceOfficers P
-                        ON S.AssignedOfficerId = P.OfficerId
-                    WHERE S.ScheduleId = @ScheduleId
-                      AND P.UserId = @UserId
-                      AND S.CaseStatus = N'Pending';";
-
-                using SqlCommand checkCommand =
-                    new SqlCommand(query, connection);
-
-                checkCommand.Parameters.Add("@ScheduleId", SqlDbType.Int)
-                    .Value = reminder.ScheduleId;
-
-                checkCommand.Parameters.Add("@UserId", SqlDbType.Int)
-                    .Value = reminder.UserId;
-
-                connection.Open();
-
-                int validSchedule = Convert.ToInt32(
-                    checkCommand.ExecuteScalar());
-
+                checkCommand.Parameters.Add("@ScheduleId", SqlDbType.Int).Value = reminder.ScheduleId;
+                checkCommand.Parameters.Add("@UserId", SqlDbType.Int).Value = reminder.UserId;
+                var validSchedule = Convert.ToInt32(await checkCommand.ExecuteScalarAsync(cancellationToken));
                 if (validSchedule == 0)
+                {
                     return false;
-
-                using SqlCommand command =
-                    new SqlCommand("dbo.AddCaseReminder", connection);
-
-                command.CommandType = CommandType.StoredProcedure;
-
-                command.Parameters.Add("@ScheduleId", SqlDbType.Int)
-                    .Value = reminder.ScheduleId;
-
-                command.Parameters.Add("@NextReminderAt", SqlDbType.DateTime2)
-                    .Value = reminder.NextReminderAt;
-
-                command.ExecuteNonQuery();
-
-                return true;
+                }
             }
-            catch (SqlException)
+
+            await using var command = new SqlCommand("dbo.AddCaseReminder", connection)
             {
-                return false;
-            }
+                CommandType = CommandType.StoredProcedure
+            };
+            command.Parameters.Add("@ScheduleId", SqlDbType.Int).Value = reminder.ScheduleId;
+            command.Parameters.Add("@NextReminderAt", SqlDbType.DateTime2).Value = reminder.NextReminderAt.ToUniversalTime();
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            return true;
+        }
+        catch (SqlException)
+        {
+            return false;
+        }
+    }
+
+    public async Task<IReadOnlyList<ReminderItem>> GetAllRemindersAsync(
+        int officerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return await QueryRemindersAsync(officerUserId, activeOnly: false, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ReminderItem>> GetActiveRemindersAsync(
+        int officerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return await QueryRemindersAsync(officerUserId, activeOnly: true, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ReminderItem>> GetActiveRemindersForUserAsync(
+        int targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (targetUserId <= 0)
+        {
+            return Array.Empty<ReminderItem>();
         }
 
-        public List<ReminderItem> GetAllReminders()
+        return await QueryRemindersAsync(targetUserId, activeOnly: true, cancellationToken);
+    }
+
+    public async Task<bool> CompleteReminderAsync(
+        int reminderId,
+        int officerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (reminderId <= 0 || officerUserId <= 0)
         {
-            return GetReminders(false, null);
+            return false;
         }
 
-        public List<ReminderItem> GetActiveReminders()
+        try
         {
-            return GetReminders(true, null);
-        }
+            await using var connection = _dbFactory.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
 
-        public List<ReminderItem> GetActiveReminders(int userId)
-        {
-            if (userId <= 0)
-                return new List<ReminderItem>();
+            const string ownershipSql = """
+                SELECT COUNT(*)
+                FROM dbo.CaseReminders AS r
+                INNER JOIN dbo.CaseSchedules AS s
+                    ON s.ScheduleId = r.ScheduleId
+                INNER JOIN dbo.PoliceOfficers AS p
+                    ON p.OfficerId = s.AssignedOfficerId
+                WHERE r.ReminderId = @ReminderId
+                  AND p.UserId = @UserId
+                  AND r.Status = N'Active';
+                """;
 
-            return GetReminders(true, userId);
-        }
-
-        private List<ReminderItem> GetReminders(
-            bool activeOnly,
-            int? userId)
-        {
-            List<ReminderItem> reminders = new List<ReminderItem>();
-
-            using SqlConnection connection =
-                _databaseConnection.GetConnection();
-
-            string query = @"
-                SELECT R.ReminderId, R.ScheduleId,
-                       R.NextReminderAt, R.Status,
-                       P.UserId
-                FROM dbo.CaseReminders R
-                INNER JOIN dbo.CaseSchedules S
-                    ON R.ScheduleId = S.ScheduleId
-                INNER JOIN dbo.PoliceOfficers P
-                    ON S.AssignedOfficerId = P.OfficerId
-                WHERE (@ActiveOnly = 0 OR R.Status = N'Active')
-                  AND (@UserId IS NULL OR P.UserId = @UserId)
-                ORDER BY R.ReminderId;";
-
-            using SqlCommand command = new SqlCommand(query, connection);
-
-            command.Parameters.Add("@ActiveOnly", SqlDbType.Bit)
-                .Value = activeOnly;
-
-            command.Parameters.Add("@UserId", SqlDbType.Int)
-                .Value = (object?)userId ?? DBNull.Value;
-
-            connection.Open();
-
-            using SqlDataReader reader = command.ExecuteReader();
-
-            while (reader.Read())
+            await using (var checkCommand = new SqlCommand(ownershipSql, connection))
             {
-                reminders.Add(new ReminderItem
+                checkCommand.Parameters.Add("@ReminderId", SqlDbType.Int).Value = reminderId;
+                checkCommand.Parameters.Add("@UserId", SqlDbType.Int).Value = officerUserId;
+                if (Convert.ToInt32(await checkCommand.ExecuteScalarAsync(cancellationToken)) == 0)
                 {
-                    ReminderId = reader.GetInt32(
-                        reader.GetOrdinal("ReminderId")),
-
-                    ScheduleId = reader.GetInt32(
-                        reader.GetOrdinal("ScheduleId")),
-
-                    UserId = reader.GetInt32(
-                        reader.GetOrdinal("UserId")),
-
-                    NextReminderAt = reader.GetDateTime(
-                        reader.GetOrdinal("NextReminderAt")),
-
-                    ReminderIntervalHours = 24,
-
-                    Status = reader.GetString(
-                        reader.GetOrdinal("Status"))
-                });
+                    return false;
+                }
             }
 
-            return reminders;
-        }
-
-        public bool CompleteReminder(int reminderId)
-        {
-            if (reminderId <= 0)
-                return false;
-
-            try
+            await using var command = new SqlCommand("dbo.CompleteCaseReminder", connection)
             {
-                using SqlConnection connection =
-                    _databaseConnection.GetConnection();
-
-                using SqlCommand command =
-                    new SqlCommand("dbo.CompleteCaseReminder", connection);
-
-                command.CommandType = CommandType.StoredProcedure;
-
-                command.Parameters.Add("@ReminderId", SqlDbType.Int)
-                    .Value = reminderId;
-
-                connection.Open();
-                command.ExecuteNonQuery();
-
-                return true;
-            }
-            catch (SqlException)
-            {
-                return false;
-            }
+                CommandType = CommandType.StoredProcedure
+            };
+            command.Parameters.Add("@ReminderId", SqlDbType.Int).Value = reminderId;
+            return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
         }
-
-        public void StopCompletedCaseReminders()
+        catch (SqlException)
         {
-            // SQL trigger handles this automatically.
+            return false;
         }
+    }
 
-        public List<ReminderItem> ProcessDueReminders(
-            DateTime currentTime,
-            int batchSize = 100)
+    public async Task<IReadOnlyList<ReminderItem>> ProcessDueRemindersAsync(
+        DateTime currentTime,
+        int batchSize = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var dueReminders = new List<ReminderItem>();
+        if (batchSize <= 0)
         {
-            List<ReminderItem> dueReminders = new List<ReminderItem>();
-
-            if (batchSize <= 0)
-                return dueReminders;
-
-            using SqlConnection connection =
-                _databaseConnection.GetConnection();
-
-            using SqlCommand command =
-                new SqlCommand("dbo.ProcessDueCaseReminders", connection);
-
-            command.CommandType = CommandType.StoredProcedure;
-
-            command.Parameters.Add("@CurrentTime", SqlDbType.DateTime2)
-                .Value = currentTime;
-
-            command.Parameters.Add("@BatchSize", SqlDbType.Int)
-                .Value = batchSize;
-
-            connection.Open();
-
-            using SqlDataReader reader = command.ExecuteReader();
-
-            while (reader.Read())
-            {
-                dueReminders.Add(new ReminderItem
-                {
-                    ReminderId = reader.GetInt32(
-                        reader.GetOrdinal("ReminderId")),
-
-                    ScheduleId = reader.GetInt32(
-                        reader.GetOrdinal("ScheduleId")),
-
-                    NextReminderAt = reader.GetDateTime(
-                        reader.GetOrdinal("PreviousReminderAt")),
-
-                    ReminderIntervalHours = 24,
-
-                    Status = "Active"
-                });
-            }
-
             return dueReminders;
         }
+
+        await using var connection = _dbFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = new SqlCommand("dbo.ProcessDueCaseReminders", connection)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        command.Parameters.Add("@CurrentTime", SqlDbType.DateTime2).Value = currentTime.ToUniversalTime();
+        command.Parameters.Add("@BatchSize", SqlDbType.Int).Value = batchSize;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            dueReminders.Add(new ReminderItem
+            {
+                ReminderId = reader.GetInt32(reader.GetOrdinal("ReminderId")),
+                ScheduleId = reader.GetInt32(reader.GetOrdinal("ScheduleId")),
+                UserId = reader.GetInt32(reader.GetOrdinal("UserId")),
+                NextReminderAt = reader.GetDateTime(reader.GetOrdinal("PreviousReminderAt")),
+                ReminderIntervalHours = 24,
+                Status = "Active"
+            });
+        }
+
+        return dueReminders;
+    }
+
+    private async Task<IReadOnlyList<ReminderItem>> QueryRemindersAsync(
+        int officerUserId,
+        bool activeOnly,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT R.ReminderId, R.ScheduleId, R.NextReminderAt, R.Status, P.UserId
+            FROM dbo.CaseReminders AS R
+            INNER JOIN dbo.CaseSchedules AS S
+                ON R.ScheduleId = S.ScheduleId
+            INNER JOIN dbo.PoliceOfficers AS P
+                ON S.AssignedOfficerId = P.OfficerId
+            WHERE P.UserId = @UserId
+              AND (@ActiveOnly = 0 OR R.Status = N'Active')
+            ORDER BY R.ReminderId;
+            """;
+
+        var reminders = new List<ReminderItem>();
+
+        await using var connection = _dbFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.Add("@UserId", SqlDbType.Int).Value = officerUserId;
+        command.Parameters.Add("@ActiveOnly", SqlDbType.Bit).Value = activeOnly;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            reminders.Add(new ReminderItem
+            {
+                ReminderId = reader.GetInt32(reader.GetOrdinal("ReminderId")),
+                ScheduleId = reader.GetInt32(reader.GetOrdinal("ScheduleId")),
+                UserId = reader.GetInt32(reader.GetOrdinal("UserId")),
+                NextReminderAt = reader.GetDateTime(reader.GetOrdinal("NextReminderAt")),
+                ReminderIntervalHours = 24,
+                Status = reader.GetString(reader.GetOrdinal("Status"))
+            });
+        }
+
+        return reminders;
     }
 }

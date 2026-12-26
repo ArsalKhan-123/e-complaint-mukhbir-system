@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EComplaint.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f0157efc7b00ee1efa82c1f7ab489ac720ec6251")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+98a87f96f9f1408f2419533120e885fffc25c07b")]
 [assembly: System.Reflection.AssemblyProductAttribute("EComplaint.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EComplaint.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

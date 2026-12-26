@@ -882,19 +882,30 @@ public sealed class HistoryAndAnalyticsService : IHistoryAndAnalyticsService
         int complainantUserId,
         CancellationToken cancellationToken)
     {
+        // SQL Server does not allow subqueries inside aggregate expressions (error 130),
+        // so the per-complaint verification flag is computed first and aggregated afterwards.
         const string sql = """
+            WITH ComplaintRows AS (
+                SELECT
+                    c.ComplaintId,
+                    f.FirId,
+                    cs.ScheduleId,
+                    cs.CaseStatus,
+                    CASE WHEN f.FirId IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM dbo.MukhbirNotifications mn
+                        WHERE mn.ComplaintId = c.ComplaintId AND mn.ResponseStatus IN (N'Rejected', N'Flagged')
+                    ) THEN 1 ELSE 0 END AS IsPendingVerification
+                FROM dbo.Complaints AS c
+                LEFT JOIN dbo.FIRS AS f ON f.ComplaintId = c.ComplaintId
+                LEFT JOIN dbo.CaseSchedules AS cs ON cs.FirId = f.FirId
+                WHERE c.ComplainantId = @UserId
+            )
             SELECT
-                COUNT(DISTINCT c.ComplaintId) AS TotalComplaints,
-                COUNT(DISTINCT CASE WHEN f.FirId IS NULL AND NOT EXISTS (
-                    SELECT 1 FROM dbo.MukhbirNotifications mn
-                    WHERE mn.ComplaintId = c.ComplaintId AND mn.ResponseStatus IN (N'Rejected', N'Flagged')
-                ) THEN c.ComplaintId END) AS PendingComplaints,
-                COUNT(DISTINCT f.FirId) AS RegisteredFirs,
-                COUNT(DISTINCT CASE WHEN cs.CaseStatus = N'Pending' THEN cs.ScheduleId END) AS UpcomingSchedules
-            FROM dbo.Complaints AS c
-            LEFT JOIN dbo.FIRS AS f ON f.ComplaintId = c.ComplaintId
-            LEFT JOIN dbo.CaseSchedules AS cs ON cs.FirId = f.FirId
-            WHERE c.ComplainantId = @UserId;
+                COUNT(DISTINCT ComplaintId) AS TotalComplaints,
+                COUNT(DISTINCT CASE WHEN IsPendingVerification = 1 THEN ComplaintId END) AS PendingComplaints,
+                COUNT(DISTINCT FirId) AS RegisteredFirs,
+                COUNT(DISTINCT CASE WHEN CaseStatus = N'Pending' THEN ScheduleId END) AS UpcomingSchedules
+            FROM ComplaintRows;
             """;
 
         await using var connection = _connectionFactory.CreateConnection();
@@ -1011,39 +1022,31 @@ public sealed class HistoryAndAnalyticsService : IHistoryAndAnalyticsService
         int complainantUserId,
         CancellationToken cancellationToken)
     {
+        // SQL Server rejects subqueries in GROUP BY expressions (error 144), so the lifecycle
+        // label is projected in a CTE and grouped on the resulting column.
         const string statusSql = """
-            SELECT
-                CASE
-                    WHEN EXISTS (
-                        SELECT 1 FROM dbo.CaseSchedules cs
-                        INNER JOIN dbo.FIRS f2 ON f2.FirId = cs.FirId
-                        WHERE f2.ComplaintId = c.ComplaintId AND cs.CaseStatus = N'Completed'
-                    ) THEN N'Completed'
-                    WHEN f.FirId IS NOT NULL THEN N'Verified'
-                    WHEN EXISTS (
-                        SELECT 1 FROM dbo.MukhbirNotifications mn
-                        WHERE mn.ComplaintId = c.ComplaintId AND mn.ResponseStatus IN (N'Rejected', N'Flagged')
-                    ) THEN N'FalseReport'
-                    ELSE N'Pending'
-                END AS LifecycleLabel,
-                COUNT(*) AS TotalCount
-            FROM dbo.Complaints AS c
-            LEFT JOIN dbo.FIRS AS f ON f.ComplaintId = c.ComplaintId
-            WHERE c.ComplainantId = @UserId
-            GROUP BY
-                CASE
-                    WHEN EXISTS (
-                        SELECT 1 FROM dbo.CaseSchedules cs
-                        INNER JOIN dbo.FIRS f2 ON f2.FirId = cs.FirId
-                        WHERE f2.ComplaintId = c.ComplaintId AND cs.CaseStatus = N'Completed'
-                    ) THEN N'Completed'
-                    WHEN f.FirId IS NOT NULL THEN N'Verified'
-                    WHEN EXISTS (
-                        SELECT 1 FROM dbo.MukhbirNotifications mn
-                        WHERE mn.ComplaintId = c.ComplaintId AND mn.ResponseStatus IN (N'Rejected', N'Flagged')
-                    ) THEN N'FalseReport'
-                    ELSE N'Pending'
-                END;
+            WITH ComplaintLifecycle AS (
+                SELECT
+                    CASE
+                        WHEN EXISTS (
+                            SELECT 1 FROM dbo.CaseSchedules cs
+                            INNER JOIN dbo.FIRS f2 ON f2.FirId = cs.FirId
+                            WHERE f2.ComplaintId = c.ComplaintId AND cs.CaseStatus = N'Completed'
+                        ) THEN N'Completed'
+                        WHEN f.FirId IS NOT NULL THEN N'Verified'
+                        WHEN EXISTS (
+                            SELECT 1 FROM dbo.MukhbirNotifications mn
+                            WHERE mn.ComplaintId = c.ComplaintId AND mn.ResponseStatus IN (N'Rejected', N'Flagged')
+                        ) THEN N'FalseReport'
+                        ELSE N'Pending'
+                    END AS LifecycleLabel
+                FROM dbo.Complaints AS c
+                LEFT JOIN dbo.FIRS AS f ON f.ComplaintId = c.ComplaintId
+                WHERE c.ComplainantId = @UserId
+            )
+            SELECT LifecycleLabel, COUNT(*) AS TotalCount
+            FROM ComplaintLifecycle
+            GROUP BY LifecycleLabel;
             """;
 
         const string categorySql = """

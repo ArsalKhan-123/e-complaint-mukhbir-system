@@ -20,13 +20,16 @@ namespace EComplaint.Api.Controllers;
 public sealed class HistoryController : ControllerBase
 {
     private readonly IHistoryAndAnalyticsService _historyService;
+    private readonly UserAccountService _accountService;
     private readonly ILogger<HistoryController> _logger;
 
     public HistoryController(
         IHistoryAndAnalyticsService historyService,
+        UserAccountService accountService,
         ILogger<HistoryController> logger)
     {
         _historyService = historyService ?? throw new ArgumentNullException(nameof(historyService));
+        _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -327,12 +330,15 @@ public sealed class HistoryController : ControllerBase
 
         try
         {
-            var resolvedUser = await _historyService.ResolveUserByClerkIdAsync(clerkUserId, cancellationToken);
+            var resolvedUser = await _accountService.ResolveOrProvisionCurrentUserAsync(
+                clerkUserId,
+                User,
+                cancellationToken);
             if (resolvedUser is null)
             {
                 return (null, Problem(
                     title: "Forbidden",
-                    detail: "Authenticated Clerk account is not synced to an active user profile.",
+                    detail: "Authenticated Clerk account is not linked to an active user profile.",
                     statusCode: StatusCodes.Status403Forbidden));
             }
 

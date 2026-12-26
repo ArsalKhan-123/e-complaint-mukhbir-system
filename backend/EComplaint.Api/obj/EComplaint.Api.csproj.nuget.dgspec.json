@@ -1,27 +1,25 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\tahmo\\OneDrive\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {}
+    "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {}
   },
   "projects": {
-    "C:\\Users\\tahmo\\OneDrive\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {
+    "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\tahmo\\OneDrive\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
+        "projectUniqueName": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
         "projectName": "EComplaint.Api",
-        "projectPath": "C:\\Users\\tahmo\\OneDrive\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
-        "packagesPath": "C:\\Users\\tahmo\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\tahmo\\OneDrive\\Desktop\\Project\\e-complaint-mukhbir-system\\backend\\EComplaint.Api\\obj\\",
+        "projectPath": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\EComplaint.Api.csproj",
+        "packagesPath": "C:\\Users\\ARSAL\\.nuget\\packages\\",
+        "outputPath": "E:\\Documents\\E-Complaint-Mukhbir-System\\backend\\EComplaint.Api\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "C:\\Users\\tahmo\\AppData\\Roaming\\NuGet\\NuGet.Config",
-          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+          "C:\\Users\\ARSAL\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
-          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
@@ -48,6 +46,10 @@
           "framework": "net10.0",
           "targetAlias": "net10.0",
           "dependencies": {
+            "Microsoft.AspNetCore.Authentication.JwtBearer": {
+              "target": "Package",
+              "version": "[10.0.0, )"
+            },
             "Microsoft.AspNetCore.OpenApi": {
               "target": "Package",
               "version": "[10.0.10, )"

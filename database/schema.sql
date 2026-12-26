@@ -1,6 +1,11 @@
-create database EComplaintMukhbirDb;
+IF DB_ID(N'EComplaintMukhbirDb') IS NULL
+BEGIN
+    CREATE DATABASE EComplaintMukhbirDb;
+END
+GO
 
 USE EComplaintMukhbirDb;
+GO
 
 -- 1. Areas
 CREATE TABLE dbo.Areas (
@@ -120,3 +125,15 @@ CREATE TABLE dbo.CaseReminders (
     CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 );
 GO
+
+-- 11. AppNotifications (persistent per-user reminder notifications)
+CREATE TABLE dbo.AppNotifications (
+    NotificationId INT IDENTITY(1,1) PRIMARY KEY,
+    UserId INT NOT NULL REFERENCES dbo.Users(UserId) ON DELETE CASCADE,
+    ReminderId INT NULL REFERENCES dbo.CaseReminders(ReminderId),
+    Message NVARCHAR(500) NOT NULL,
+    IsRead BIT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+

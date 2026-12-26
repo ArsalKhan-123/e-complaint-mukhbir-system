@@ -55,6 +55,7 @@ public class MukhbirFirService
                 mn.ResponseStatus,
                 mn.Remarks,
                 mn.RespondedAt,
+                mn.CreatedAt AS NotificationCreatedAt,
                 c.Landmark,
                 c.ChatSummary,
                 c.IncidentDateTime,
@@ -90,7 +91,7 @@ public class MukhbirFirService
                 ResponseStatus = reader.GetString(reader.GetOrdinal("ResponseStatus")),
                 Remarks = reader.IsDBNull(reader.GetOrdinal("Remarks")) ? null : reader.GetString(reader.GetOrdinal("Remarks")),
                 RespondedAt = reader.IsDBNull(reader.GetOrdinal("RespondedAt")) ? null : reader.GetDateTime(reader.GetOrdinal("RespondedAt")),
-                CreatedAt = incidentTime ?? DateTime.Now,
+                CreatedAt = reader.GetDateTime(reader.GetOrdinal("NotificationCreatedAt")),
                 Landmark = reader.IsDBNull(reader.GetOrdinal("Landmark")) ? null : reader.GetString(reader.GetOrdinal("Landmark")),
                 ChatSummary = reader.IsDBNull(reader.GetOrdinal("ChatSummary")) ? null : reader.GetString(reader.GetOrdinal("ChatSummary")),
                 IncidentDateTime = incidentTime,
@@ -161,7 +162,7 @@ public class MukhbirFirService
             if (assignedMukhbirId != mukhbirUserId)
             {
                 tx.Rollback();
-                return (false, "Unauthorized: This alert is assigned to a different Mukhbir.", null);
+                return (false, "This alert is assigned to a different Mukhbir.", null);
             }
 
             if (!string.Equals(currentStatus, "Pending", StringComparison.OrdinalIgnoreCase))
@@ -174,7 +175,7 @@ public class MukhbirFirService
                 UPDATE MukhbirNotifications
                 SET ResponseStatus = @ResponseStatus,
                     Remarks = @Remarks,
-                    RespondedAt = GETDATE()
+                    RespondedAt = SYSUTCDATETIME()
                 WHERE NotificationId = @NotificationId;";
 
             using (var updateNotifCmd = new SqlCommand(updateNotifSql, conn, tx))
@@ -207,7 +208,7 @@ public class MukhbirFirService
                 const string insertFirSql = @"
                     INSERT INTO FIRS (FirNumber, ComplaintId, VerifiedByMukhbirId, StationInstruction, RegisteredAt)
                     OUTPUT INSERTED.FirId, INSERTED.RegisteredAt
-                    VALUES (@FirNumber, @ComplaintId, @VerifiedByMukhbirId, @StationInstruction, GETDATE());";
+                    VALUES (@FirNumber, @ComplaintId, @VerifiedByMukhbirId, @StationInstruction, SYSUTCDATETIME());";
 
                 using var insertFirCmd = new SqlCommand(insertFirSql, conn, tx);
                 insertFirCmd.Parameters.AddWithValue("@FirNumber", firNumber);
