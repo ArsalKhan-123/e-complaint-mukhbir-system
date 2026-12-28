@@ -63,7 +63,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <ClerkProvider
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
-      afterSignOutUrl="/"
+      afterSignOutUrl="/sign-in"
       appearance={clerkAppearance}
     >
       <html
