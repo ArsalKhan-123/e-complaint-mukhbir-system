@@ -200,15 +200,13 @@ export default function DocsPage() {
               CLERK_SECRET_KEY=…
             </div>
             <p>
-              The first <code className="font-mono text-[11px] text-zinc-300">GET /api/me</code> for
-              a brand-new Clerk account inserts a Complainant row automatically. Staff accounts must
-              already exist in <code className="font-mono text-[11px] text-zinc-300">dbo.Users</code>{" "}
-              (and <code className="font-mono text-[11px] text-zinc-300">dbo.PoliceOfficers</code>{" "}
-              for officers); inactive or unlinked profiles receive{" "}
-              <span className="text-zinc-200">403</span>.{" "}
-              <code className="font-mono text-[11px] text-zinc-300">NEXT_PUBLIC_API_SYNC_ENABLED</code>{" "}
-              remains in <code className="font-mono text-[11px]">.env.local</code> but is not read by
-              the frontend.
+              On every signed-in session the frontend calls{" "}
+              <code className="font-mono text-[11px] text-zinc-300">POST /api/me/sync</code>. A
+              brand-new Clerk account gets a Complainant row automatically; an existing row is
+              returned unchanged. Staff accounts must already exist in{" "}
+              <code className="font-mono text-[11px] text-zinc-300">dbo.Users</code> (and{" "}
+              <code className="font-mono text-[11px] text-zinc-300">dbo.PoliceOfficers</code> for
+              officers); inactive profiles receive <span className="text-zinc-200">403</span>.
             </p>
           </CardContent>
         </Card>
@@ -257,8 +255,9 @@ export default function DocsPage() {
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-zinc-50">Role scopes</h2>
           <p className="mt-1 text-xs text-zinc-500">
-            The backend resolves your role from the Clerk token and scopes every response and
-            mutation. The UI mirrors this with role-gated pages and hides unrelated sidebar entries.
+            The backend resolves your Clerk identity to your row in dbo.Users and scopes every
+            response and mutation by that stored role. The UI mirrors this with role-gated pages
+            and hides unrelated sidebar entries.
           </p>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">

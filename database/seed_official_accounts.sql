@@ -98,3 +98,124 @@ BEGIN
     END
 END
 GO
+-- Additional fixed staff accounts. Replace the PENDING_CLERK_ID placeholders with the real
+-- Clerk user IDs (user_...) before running, or update them and re-run this script later.
+-- The script is idempotent: it matches an existing row by ClerkUserId or Email, promotes an
+-- auto-provisioned Complainant row to the intended staff role, and cleans up leftover
+-- placeholder rows for the same email.
+SET NOCOUNT ON;
+
+DECLARE @NewStaff TABLE (
+    StaffId INT IDENTITY(1,1) PRIMARY KEY,
+    ClerkUserId NVARCHAR(128) NOT NULL,
+    AreaName NVARCHAR(120) NOT NULL,
+    FullName NVARCHAR(150) NOT NULL,
+    Email NVARCHAR(255) NOT NULL,
+    Role NVARCHAR(30) NOT NULL,
+    BadgeNumber NVARCHAR(50) NULL,
+    OfficerRank NVARCHAR(80) NULL
+);
+
+INSERT INTO @NewStaff (ClerkUserId, AreaName, FullName, Email, Role, BadgeNumber, OfficerRank)
+VALUES
+    (N'PENDING_CLERK_ID_MUKHBIR_COMPLAINT', N'Punjab', N'Punjab Mukhbir (Complaint)', N'mukhbirecomplaint@gmail.com', N'Mukhbir', NULL, NULL),
+    (N'PENDING_CLERK_ID_OFFICER_COMPLAINT', N'Punjab', N'Punjab Police Officer (Complaint)', N'officerecomplaint@gmail.com', N'PoliceOfficer', N'OFF-001', N'Sub-Inspector');
+
+DECLARE @StaffId INT = 1,
+        @StaffCount INT = (SELECT COUNT(*) FROM @NewStaff),
+        @TargetClerkId NVARCHAR(128),
+        @AreaName NVARCHAR(120),
+        @FullName NVARCHAR(150),
+        @Email NVARCHAR(255),
+        @Role NVARCHAR(30),
+        @BadgeNumber NVARCHAR(50),
+        @OfficerRank NVARCHAR(80),
+        @AreaId INT,
+        @StationName NVARCHAR(150),
+        @UserId INT;
+
+WHILE @StaffId <= @StaffCount
+BEGIN
+    SELECT
+        @TargetClerkId = ClerkUserId,
+        @AreaName = AreaName,
+        @FullName = FullName,
+        @Email = Email,
+        @Role = Role,
+        @BadgeNumber = BadgeNumber,
+        @OfficerRank = OfficerRank
+    FROM @NewStaff
+    WHERE StaffId = @StaffId;
+
+    SELECT @AreaId = AreaId, @StationName = StationName
+    FROM dbo.Areas
+    WHERE AreaName = @AreaName;
+
+    IF @AreaId IS NULL
+    BEGIN
+        RAISERROR(N'Area "%s" is missing. Run database/sample_data.sql first.', 16, 1, @AreaName);
+        RETURN;
+    END
+
+    SET @UserId = NULL;
+
+    SELECT TOP (1) @UserId = UserId
+    FROM dbo.Users
+    WHERE ClerkUserId = @TargetClerkId;
+
+    IF @UserId IS NULL
+    BEGIN
+        SELECT TOP (1) @UserId = UserId
+        FROM dbo.Users
+        WHERE Email = @Email
+        ORDER BY CASE WHEN ClerkUserId LIKE N'PENDING_CLERK_ID%' THEN 1 ELSE 0 END, UserId;
+    END
+
+    IF @UserId IS NULL
+    BEGIN
+        INSERT INTO dbo.Users (ClerkUserId, AreaId, FullName, Email, Role, IsActive)
+        VALUES (@TargetClerkId, @AreaId, @FullName, @Email, @Role, 1);
+        SET @UserId = SCOPE_IDENTITY();
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.Users
+        SET ClerkUserId = CASE
+                WHEN @TargetClerkId NOT LIKE N'PENDING_CLERK_ID%' THEN @TargetClerkId
+                ELSE ClerkUserId
+            END,
+            AreaId = @AreaId,
+            FullName = @FullName,
+            Email = @Email,
+            Role = @Role,
+            IsActive = 1
+        WHERE UserId = @UserId;
+    END
+
+    DELETE FROM dbo.Users
+    WHERE Email = @Email
+      AND UserId <> @UserId
+      AND ClerkUserId LIKE N'PENDING_CLERK_ID%';
+
+    IF @Role = N'PoliceOfficer' AND @BadgeNumber IS NOT NULL
+    BEGIN
+        IF EXISTS (SELECT 1 FROM dbo.PoliceOfficers WHERE UserId = @UserId)
+        BEGIN
+            UPDATE dbo.PoliceOfficers
+            SET AreaId = @AreaId,
+                BadgeNumber = @BadgeNumber,
+                Rank = @OfficerRank,
+                StationName = @StationName,
+                IsActive = 1
+            WHERE UserId = @UserId;
+        END
+        ELSE
+        BEGIN
+            INSERT INTO dbo.PoliceOfficers (UserId, AreaId, BadgeNumber, Rank, StationName, IsActive)
+            VALUES (@UserId, @AreaId, @BadgeNumber, @OfficerRank, @StationName, 1);
+        END
+    END
+
+    SET @StaffId += 1;
+END
+GO

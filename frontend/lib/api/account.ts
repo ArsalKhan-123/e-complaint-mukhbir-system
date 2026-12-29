@@ -11,9 +11,9 @@ export function fetchMe(token: string, signal?: AbortSignal): Promise<UserProfil
   return apiRequest<UserProfileDto>("/api/me", { token, signal });
 }
 
-/** Explicit profile sync (POST /api/me/sync). */
-export function syncMe(token: string): Promise<UserProfileDto> {
-  return apiRequest<UserProfileDto>("/api/me/sync", { method: "POST", token });
+/** Explicit profile sync (POST /api/me/sync); inserts a Complainant row when missing. */
+export function syncMe(token: string, signal?: AbortSignal): Promise<UserProfileDto> {
+  return apiRequest<UserProfileDto>("/api/me/sync", { method: "POST", token, signal });
 }
 
 export function updateMe(

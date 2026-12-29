@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/api/client";
  * before calling the ASP.NET API and stay idle while signed out.
  */
 export function useClerkToken() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken, userId } = useAuth();
 
   const getAuthToken = useCallback(async (): Promise<string> => {
     const token = await getToken();
@@ -23,6 +23,7 @@ export function useClerkToken() {
   return {
     isLoaded,
     isSignedIn: Boolean(isSignedIn),
+    userId: userId ?? null,
     getAuthToken,
   };
 }

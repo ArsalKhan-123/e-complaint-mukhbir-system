@@ -10,8 +10,8 @@
 
 | Backend functionality | API endpoint | Method | Frontend page / component | Status | Notes / role behavior |
 |---|---|---|---|---|---|
-| Current profile (auto-provisions Complainant) | `/api/me` | GET | `app/(workspace)/profile/page.tsx` → `components/account/profile-view.tsx`; `RequireAuth` / `RoleGate` / sidebar via `hooks/use-account.ts` | Implemented | Requires Clerk token. New Clerk accounts become Complainant automatically; inactive/unlinked staff receive 403. |
-| Refresh profile from Clerk directory | `/api/me/sync` | POST | API layer only (`lib/api/account.ts` exports `syncMe`) | Implemented | Not required for normal flows; `GET /api/me` already provisions. |
+| Current profile (auto-provisions Complainant) | `/api/me` | GET | `app/(workspace)/profile/page.tsx` → `components/account/profile-view.tsx`; `RequireAuth` / `RoleGate` / sidebar via `hooks/use-account.ts` | Implemented | Requires Clerk token. New Clerk accounts become Complainant automatically; inactive staff receive 403. Idempotent fallback for first-call provisioning. |
+| Session profile sync | `/api/me/sync` | POST | `components/auth/session-sync.tsx` via `useMe` (used for login/sign-up provisioning), `components/auth/auth-sync-gate.tsx` | Implemented | Called on every signed-in session. Inserts Complainant only when missing; existing rows are returned unchanged. Workspace pages wait for it before loading role-scoped data. |
 | Update own profile | `/api/me` | PUT | Profile → `ProfileForm` (CNIC, phone, area for complainants) | Implemented | `null` leaves unchanged, empty string clears CNIC/phone; area change only applies to Complainants; staff see a read-only notice. |
 | Area lookup | `/api/areas` | GET | Profile (area select), File a complaint (area select) | Implemented | Live list from backend. |
 | Crime category lookup | `/api/categories` | GET | File a complaint (category select with severity badge) | Implemented | Live list from backend. |

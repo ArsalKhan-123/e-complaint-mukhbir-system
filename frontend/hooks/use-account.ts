@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClerkToken } from "@/hooks/use-clerk-token";
-import { fetchAreas, fetchCategories, fetchMe, updateMe } from "@/lib/api/account";
+import { fetchAreas, fetchCategories, syncMe, updateMe } from "@/lib/api/account";
 import type {
   AreaLookupDto,
   CategoryLookupDto,
@@ -10,13 +10,18 @@ import type {
   UserProfileDto,
 } from "@/types/account";
 
+export function meQueryKey(userId: string | null) {
+  return ["account", "me", userId ?? "signed-out"] as const;
+}
+
 export function useMe() {
-  const { isLoaded, isSignedIn, getAuthToken } = useClerkToken();
+  const { isLoaded, isSignedIn, userId, getAuthToken } = useClerkToken();
 
   return useQuery<UserProfileDto>({
-    queryKey: ["account", "me"],
-    enabled: isLoaded && isSignedIn,
-    queryFn: async ({ signal }) => fetchMe(await getAuthToken(), signal),
+    queryKey: meQueryKey(userId),
+    enabled: isLoaded && isSignedIn && Boolean(userId),
+    queryFn: async ({ signal }) => syncMe(await getAuthToken(), signal),
+    staleTime: 0,
     retry: 1,
   });
 }
@@ -47,12 +52,12 @@ export function useCategories() {
 
 export function useUpdateProfile() {
   const queryClient = useQueryClient();
-  const { getAuthToken } = useClerkToken();
+  const { getAuthToken, userId } = useClerkToken();
 
   return useMutation<UserProfileDto, Error, UpdateProfileRequest>({
     mutationFn: async (payload) => updateMe(payload, await getAuthToken()),
     onSuccess: async (profile) => {
-      queryClient.setQueryData(["account", "me"], profile);
+      queryClient.setQueryData(meQueryKey(userId), profile);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["account", "me"] }),
         queryClient.invalidateQueries({ queryKey: ["member4"] }),

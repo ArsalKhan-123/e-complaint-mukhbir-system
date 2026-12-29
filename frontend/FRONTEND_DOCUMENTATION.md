@@ -182,7 +182,7 @@ Public product overview: complaint journey, capability cards, role cards (compla
 
 - `app/layout.tsx` wraps the app in `ClerkProvider` with dark theme vars, `signInUrl="/sign-in"`, `signUpUrl="/sign-up"`, `afterSignOutUrl="/"`.
 - Sign-up UI is oriented to complainants; staff accounts are seeded ahead of time in `dbo.Users` (with `dbo.PoliceOfficers` rows for officers) and sign in only.
-- The first `GET /api/me` auto-provisions a `Complainant` row for a new Clerk user. Staff accounts must be pre-linked; inactive or unlinked accounts get 403.
+- `SessionSync` calls `POST /api/me/sync` for every signed-in Clerk session. A new account gets a `Complainant` row; an existing row is returned unchanged. `GET /api/me` remains an idempotent fallback. Staff accounts must be pre-linked; inactive profiles get 403.
 - Clerk handles email verification; there is no custom OTP/2FA in this app or backend.
 - Client-side role gates improve UX but the server remains the enforcement boundary; API calls carry only the Clerk token and never supply roles/identity in bodies.
 

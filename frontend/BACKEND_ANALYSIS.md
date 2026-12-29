@@ -80,7 +80,7 @@ All success bodies use ASP.NET Core default camelCase JSON unless noted as plain
 | Endpoint | Methods | Scope / notes |
 |---|---|---|
 | `GET /api/me` | GET | Any authenticated account. Auto-provisions Complainant if missing. Returns `UserProfileDto` (`userId`, `clerkUserId`, `fullName`, `cnic`, `phone`, `email`, `role`, `isActive`, `createdAt`, `areaId`, `areaName`, `stationName`, `stationAddress`, `officerId`, `badgeNumber`, `rank`). |
-| `POST /api/me/sync` | POST | Same profile resolution with an explicit Clerk directory refresh. |
+| `POST /api/me/sync` | POST | Same profile resolution; called by the frontend on every signed-in session. Inserts a Complainant row only when missing and returns existing rows unchanged (no profile overwrite from Clerk). |
 | `PUT /api/me` | PUT | Updates `cnic`, `phone`, `areaId`. `null` leaves a field unchanged; empty string clears CNIC/phone. `areaId` is applied for Complainant accounts only. Errors use ProblemDetails. |
 | `GET /api/areas` | GET | Lookup list (`areaId`, `areaName`, `stationName`, `stationAddress`). |
 | `GET /api/categories` | GET | Lookup list (`categoryId`, `categoryName`, `severityLevel`). |
