@@ -98,11 +98,9 @@ BEGIN
     END
 END
 GO
--- Additional fixed staff accounts. Replace the PENDING_CLERK_ID placeholders with the real
--- Clerk user IDs (user_...) before running, or update them and re-run this script later.
--- The script is idempotent: it matches an existing row by ClerkUserId or Email, promotes an
--- auto-provisioned Complainant row to the intended staff role, and cleans up leftover
--- placeholder rows for the same email.
+-- Additional fixed staff accounts. The script is idempotent: it matches an existing row by
+-- ClerkUserId or Email, promotes an auto-provisioned Complainant row to the intended staff
+-- role, and cleans up leftover placeholder rows for the same email.
 SET NOCOUNT ON;
 
 DECLARE @NewStaff TABLE (
@@ -118,8 +116,8 @@ DECLARE @NewStaff TABLE (
 
 INSERT INTO @NewStaff (ClerkUserId, AreaName, FullName, Email, Role, BadgeNumber, OfficerRank)
 VALUES
-    (N'PENDING_CLERK_ID_MUKHBIR_COMPLAINT', N'Punjab', N'Punjab Mukhbir (Complaint)', N'mukhbirecomplaint@gmail.com', N'Mukhbir', NULL, NULL),
-    (N'PENDING_CLERK_ID_OFFICER_COMPLAINT', N'Punjab', N'Punjab Police Officer (Complaint)', N'officerecomplaint@gmail.com', N'PoliceOfficer', N'OFF-001', N'Sub-Inspector');
+    (N'user_3O9Hk9ulhhtlQYmlDQUCk8MlZ8K', N'Punjab', N'Punjab Mukhbir (Complaint)', N'mukhbirecomplaint@gmail.com', N'Mukhbir', NULL, NULL),
+    (N'user_3O9K5iaGAlHEtoBQbhOht9QtedO', N'Punjab', N'Punjab Police Officer (Complaint)', N'officerecomplaint@gmail.com', N'PoliceOfficer', N'OFF-001', N'Sub-Inspector');
 
 DECLARE @StaffId INT = 1,
         @StaffCount INT = (SELECT COUNT(*) FROM @NewStaff),
