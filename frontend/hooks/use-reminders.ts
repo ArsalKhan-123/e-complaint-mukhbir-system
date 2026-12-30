@@ -43,6 +43,7 @@ export function useCreateReminder() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["reminders"] }),
         queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+        queryClient.invalidateQueries({ queryKey: ["member4"] }),
       ]);
     },
   });
@@ -55,7 +56,10 @@ export function useCompleteReminder() {
   return useMutation<string, Error, number>({
     mutationFn: async (reminderId) => completeReminder(reminderId, await getAuthToken()),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["reminders"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+        queryClient.invalidateQueries({ queryKey: ["member4"] }),
+      ]);
     },
   });
 }

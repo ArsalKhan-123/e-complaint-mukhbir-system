@@ -164,19 +164,15 @@ function CreatedResult({
                 Assigned to {result.assignedMukhbirName ?? `Mukhbir #${result.assignedMukhbirUserId}`}
               </p>
               <p className="mt-0.5 text-sky-200/80">
-                The least-loaded active Mukhbir in {result.areaName} received a pending verification
-                alert
-                {result.notificationId !== null
-                  ? ` (notification #${result.notificationId}).`
-                  : "."}
+                A Mukhbir in {result.areaName} has received a verification alert for this complaint.
               </p>
             </div>
           </div>
         ) : (
           <Notice tone="warning" title="No Mukhbir assigned yet">
             No active Mukhbir is currently available in {result.areaName}, so the complaint was saved
-            as {humanize(result.status)} without a verification notification. An administrator needs
-            to add an active Mukhbir for this area.
+            as {humanize(result.status)} without a verification notification. A Mukhbir needs to be
+            assigned to this area before complaints can be verified.
           </Notice>
         )}
 
@@ -296,9 +292,8 @@ function ComplaintForm({
             Incident details
           </CardTitle>
           <CardDescription>
-            Submitted to <code className="font-mono text-[11px]">POST /api/complaints</code>. The
-            complaint is stored as <span className="text-zinc-200">Pending</span> and routed to the
-            least-loaded active Mukhbir in the selected area.
+            Your complaint is saved as <span className="text-zinc-200">Pending</span> and routed to
+            an available Mukhbir in the selected area.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -308,7 +303,7 @@ function ComplaintForm({
                 <Label htmlFor="complaint-area">Area</Label>
                 {areas.length === 0 ? (
                   <p className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs text-amber-200">
-                    No areas are seeded in the backend yet, so a complaint cannot be filed.
+                    No areas are available yet, so a complaint cannot be filed.
                   </p>
                 ) : (
                   <Controller
@@ -357,7 +352,7 @@ function ComplaintForm({
                 <Label htmlFor="complaint-category">Crime category</Label>
                 {categories.length === 0 ? (
                   <p className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs text-amber-200">
-                    No crime categories are seeded in the backend yet.
+                    No crime categories are available yet.
                   </p>
                 ) : (
                   <Controller
@@ -409,7 +404,7 @@ function ComplaintForm({
                         Severity recorded with the category.
                       </>
                     ) : (
-                      "Categories come from GET /api/categories."
+                      "Choose the category that best matches the incident."
                     )}
                   </p>
                 )}
@@ -439,8 +434,8 @@ function ComplaintForm({
                   id="complaint-incidentDateTime-hint"
                   className="text-[11px] leading-relaxed text-zinc-500"
                 >
-                  When the incident happened, in your local time. Converted to UTC before sending;
-                  the API rejects times more than 5 minutes in the future.
+                  When the incident happened, in your local time. The incident time cannot be more
+                  than 5 minutes in the future.
                 </p>
               )}
             </div>
@@ -499,8 +494,8 @@ function ComplaintForm({
               ) : (
                 <p id="complaint-chatSummary-hint" className="text-[11px] leading-relaxed text-zinc-500">
                   If provided, the summary must contain at least 10 characters and at most 8,000.
-                  Leave blank to submit without a written summary. The backend locks it after
-                  verification.
+                  Leave blank to submit without a written summary. Once a Mukhbir records a
+                  decision, the complaint and its summary can no longer be edited.
                 </p>
               )}
             </div>
@@ -565,12 +560,12 @@ function ComplaintForm({
             <Step
               step="1"
               title="Saved as Pending"
-              description="The complaint is inserted into dbo.Complaints under your user account and the selected area and category."
+              description="Your complaint is recorded under your account for the selected area and category."
             />
             <Step
               step="2"
               title="Routed to a Mukhbir"
-              description="The API picks the least-loaded active Mukhbir in that area and creates a pending dbo.MukhbirNotifications row."
+              description="An available Mukhbir in that area receives a verification alert."
             />
             <Step
               step="3"
@@ -656,11 +651,8 @@ export function FileComplaintView() {
         />
         <ErrorState
           title="Could not load your profile"
-          message={getErrorMessage(me.error, "The profile endpoint did not respond.")}
-          hint={
-            getApiErrorHint(status) ??
-            "GET /api/me is called first so the API can provision a Complainant record for new Clerk accounts."
-          }
+          message={getErrorMessage(me.error, "Your profile could not be loaded.")}
+          hint={getApiErrorHint(status)}
           onRetry={() => void me.refetch()}
         />
       </div>
@@ -677,7 +669,7 @@ export function FileComplaintView() {
       <PageHeader
         eyebrow="Complaints"
         title="File a complaint"
-        description="Report an incident in your area. The complaint is stored in SQL Server, assigned to an area Mukhbir and tracked on its own timeline."
+        description="Report an incident in your area. The complaint is assigned to an area Mukhbir and tracked on its own timeline."
         actions={
           <Button
             type="button"
@@ -699,9 +691,9 @@ export function FileComplaintView() {
       {!isComplainant ? (
         <>
           <Notice tone="warning" title="Complainant accounts only">
-            <code className="font-mono text-[11px]">POST /api/complaints</code> accepts requests
-            only from <span className="font-medium text-zinc-100">Complainant</span> accounts. You
-            are signed in as <span className="font-medium text-zinc-100">{humanize(profile.role)}</span>
+            Only <span className="font-medium text-zinc-100">Complainant</span> accounts can file
+            complaints. You are signed in as{" "}
+            <span className="font-medium text-zinc-100">{humanize(profile.role)}</span>
             {profile.areaName ? ` (${profile.areaName})` : ""}. Use the Verification or Schedules
             screens for your operational work, or sign in with a complainant account to file a
             complaint.
@@ -730,7 +722,7 @@ export function FileComplaintView() {
           title="Could not load areas or categories"
           message={getErrorMessage(
             areas.error ?? categories.error,
-            "The lookup endpoints did not respond."
+            "Areas or categories could not be loaded."
           )}
           hint={getApiErrorHint(getErrorStatus(areas.error ?? categories.error))}
           onRetry={() => {

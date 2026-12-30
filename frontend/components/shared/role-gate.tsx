@@ -61,7 +61,7 @@ export function RoleGate({
         <PageHeader eyebrow={eyebrow} title={title} />
         <ErrorState
           title="Could not verify your role"
-          message={getErrorMessage(me.error, "The profile endpoint did not respond.")}
+          message={getErrorMessage(me.error, "Your profile could not be loaded.")}
           hint={getApiErrorHint(getErrorStatus(me.error))}
           onRetry={() => void me.refetch()}
         />
@@ -78,7 +78,7 @@ export function RoleGate({
         <PageHeader
           eyebrow={eyebrow}
           title={title}
-          description="This screen is restricted to a specific operational role by the backend."
+          description="This screen is restricted to a specific operational role."
         />
         <Card className="glass-panel mx-auto max-w-2xl p-6 sm:p-8">
           <div className="flex flex-col items-start gap-4 sm:flex-row">
@@ -92,10 +92,8 @@ export function RoleGate({
               <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                 You are signed in as{" "}
                 <span className="font-medium text-zinc-100">{roleLabel(profile.role)}</span>
-                {profile.areaName ? ` (${profile.areaName})` : ""}. The API resolves your identity
-                and role from the Clerk token and returns{" "}
-                <code className="font-mono text-[11px] text-zinc-300">403 Forbidden</code> for this
-                screen, so it is not loaded for your account.
+                {profile.areaName ? ` (${profile.areaName})` : ""}. This screen is only available
+                to {allowedLabels} accounts.
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <Button asChild size="sm">
@@ -112,9 +110,9 @@ export function RoleGate({
           </div>
         </Card>
         <Notice tone="info" title="Why is this restricted?">
-          Each operational module is scoped on the server: Mukhbir verification only accepts
-          Mukhbir accounts, while case schedules and reminders only accept Police Officer accounts.
-          Complainants can file and follow their own complaints.
+          Each workspace area is limited by role: Mukhbir verification is for Mukhbir accounts,
+          while case schedules and reminders are for Police Officer accounts. Complainants can file
+          and follow their own complaints.
         </Notice>
       </div>
     );

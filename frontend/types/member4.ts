@@ -109,6 +109,7 @@ export interface ComplaintTimelineDto {
   complaintStatus: string;
   derivedLifecycleStatus: string;
   complaintCreatedAt: string;
+  firId: number | null;
   firNumber: string | null;
   firRegisteredAt: string | null;
   assignedOfficerName: string | null;

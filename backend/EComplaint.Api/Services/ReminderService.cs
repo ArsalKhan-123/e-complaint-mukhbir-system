@@ -64,7 +64,7 @@ public sealed class ReminderService
         }
         catch (SqlException)
         {
-            return false;
+            throw;
         }
     }
 
@@ -136,11 +136,12 @@ public sealed class ReminderService
                 CommandType = CommandType.StoredProcedure
             };
             command.Parameters.Add("@ReminderId", SqlDbType.Int).Value = reminderId;
-            return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            return true;
         }
         catch (SqlException)
         {
-            return false;
+            throw;
         }
     }
 

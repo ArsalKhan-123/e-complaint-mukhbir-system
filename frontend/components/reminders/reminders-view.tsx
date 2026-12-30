@@ -118,9 +118,8 @@ function ReminderFormDialog({
             New case reminder
           </DialogTitle>
           <DialogDescription>
-            The API verifies that the schedule exists, is still Pending, and is assigned to your
-            signed-in Police Officer account (identity comes from your Clerk token). It then calls{" "}
-            <code className="font-mono text-[11px]">dbo.AddCaseReminder</code>.
+            Choose a Pending schedule assigned to you and set the next follow-up time. The reminder
+            will be linked to your Police Officer account.
           </DialogDescription>
         </DialogHeader>
 
@@ -166,7 +165,7 @@ function ReminderFormDialog({
                 </p>
               ) : (
                 <p className="text-[11px] text-zinc-500">
-                  Converted from your local time and sent as an ISO-8601 UTC timestamp.
+                  Saved in your local time.
                 </p>
               )}
             </div>
@@ -181,9 +180,7 @@ function ReminderFormDialog({
                   <p className="font-medium text-red-100">Reminder was not created</p>
                   <p className="mt-0.5 break-words">{serverError}</p>
                   <p className="mt-1.5 text-[11px] text-red-200/70">
-                    Creation requires a Pending schedule assigned to your officer account and the{" "}
-                    <code className="font-mono">dbo.AddCaseReminder</code> procedure — see
-                    Documentation.
+                    Creation requires a Pending schedule assigned to your officer account.
                   </p>
                 </div>
               </div>
@@ -426,14 +423,14 @@ export function RemindersView() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Module 5 · Follow-ups"
+          eyebrow="Follow-ups"
           title="Reminders"
           description="Create follow-up reminders for your pending schedules and mark them complete."
         />
         <ErrorState
           title="Could not load reminders"
-          message={getErrorMessage(error, "The Reminder endpoint did not respond.")}
-          hint="Only active Police Officer accounts can load reminders, and each officer only sees reminders for their own schedules. Confirm the backend is running and your account has an active officer record."
+          message={getErrorMessage(error, "Reminders could not be loaded.")}
+          hint="Only active Police Officer accounts can load reminders, and each officer sees reminders for their own schedules. Confirm your account has an active officer record."
           onRetry={() => void refetch()}
         />
       </div>
@@ -443,7 +440,7 @@ export function RemindersView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Module 5 · Follow-ups"
+        eyebrow="Follow-ups"
         title="Reminders"
         description="Inspect all or active reminders for your Police Officer account, create follow-ups for your pending schedules, and mark reminders complete."
         actions={
@@ -466,15 +463,10 @@ export function RemindersView() {
         }
       />
 
-      <Notice tone="info" title="Scoped to your Police Officer account">
-        The API resolves your identity from the Clerk token and only accepts active Police Officer
-        accounts. Every reminder listed here belongs to your own schedules. Creation and completion
-        call <code className="font-mono text-[11px]">dbo.AddCaseReminder</code> and{" "}
-        <code className="font-mono text-[11px]">dbo.CompleteCaseReminder</code>; both procedures
-        must exist in the database. A registered background worker polls due reminders every
-        minute, advances the next reminder time and inserts a persistent notification into{" "}
-        <code className="font-mono text-[11px]">dbo.AppNotifications</code>. API errors are shown
-        verbatim.
+      <Notice tone="info" title="Your follow-up reminders">
+        Every reminder listed here belongs to one of your schedules. A background process checks
+        due reminders every minute and adds a notification to your inbox for the assigned officer.
+        New reminders can only be created for pending schedules assigned to you.
       </Notice>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -511,7 +503,7 @@ export function RemindersView() {
         <EmptyState
           icon={BellOff}
           title="No reminders recorded"
-          description="The reminders endpoint returned an empty list for your officer account. Reminders can only be created for a Pending schedule assigned to you."
+          description="Reminders can only be created for a Pending schedule assigned to you."
           action={
             <Button type="button" size="sm" onClick={openCreateDialog}>
               <Plus className="size-3.5" />
@@ -539,7 +531,7 @@ export function RemindersView() {
             <p className="text-xs text-zinc-500">
               {search.trim()
                 ? `${filteredAll.length} match${filteredAll.length === 1 ? "" : "es"} for "${search.trim()}"`
-                : "Only your own officer reminders are returned by the API."}
+                : "Showing reminders assigned to you."}
             </p>
           </div>
 
@@ -549,7 +541,7 @@ export function RemindersView() {
                 compact
                 icon={SearchX}
                 title="No reminders match that filter"
-                description="Clear the filter text to see all reminders returned by the API."
+                description="Clear the filter text to see all your reminders."
                 action={
                   <Button type="button" variant="secondary" size="sm" onClick={() => setSearch("")}>
                     Clear filter
@@ -573,7 +565,7 @@ export function RemindersView() {
                 title={active.length === 0 ? "No active reminders" : "No active reminders match that filter"}
                 description={
                   active.length === 0
-                    ? "The active reminders endpoint returned an empty list. Create a reminder for a pending schedule to see it here."
+                    ? "Create a reminder for a pending schedule to see it here."
                     : "Clear the filter text to see every active reminder."
                 }
               />
@@ -604,11 +596,7 @@ export function RemindersView() {
             <AlertDialogDescription>
               Reminder <span className="font-mono text-zinc-300">#{completeTarget?.reminderId}</span>{" "}
               for schedule <span className="font-mono text-zinc-300">#{completeTarget?.scheduleId}</span>{" "}
-              on your officer account will be completed through{" "}
-              <code className="font-mono text-[11px] text-zinc-300">
-                PUT /api/Reminder/{completeTarget?.reminderId}/complete
-              </code>
-              .
+              will be marked as completed for your officer account.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

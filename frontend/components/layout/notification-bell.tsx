@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Bell, Check, RefreshCw } from "lucide-react";
+import { ArrowRight, Bell, Check, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getErrorMessage } from "@/lib/api/client";
+import { getNotificationTarget } from "@/lib/notification-links";
 import { cn, formatDateTime } from "@/lib/utils";
 import { useMarkNotificationRead, useUnreadNotifications } from "@/hooks/use-notifications";
+import type { AppNotification } from "@/types/operations";
 
 export function NotificationBell({ unreadCount }: { unreadCount: number }) {
   const [open, setOpen] = useState(false);
@@ -23,6 +25,15 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
     } catch (error) {
       toast.error("Could not update notification", {
         description: getErrorMessage(error),
+      });
+    }
+  }
+
+  function handleOpen(notification: AppNotification) {
+    setOpen(false);
+    if (!notification.isRead) {
+      void markRead.mutateAsync(notification.notificationId).catch(() => {
+        // Navigation should still happen even if marking read fails.
       });
     }
   }
@@ -48,7 +59,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
           <div>
             <p className="text-sm font-semibold text-zinc-100">Notifications</p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              {unreadCount > 0 ? `${unreadCount} unread in this session` : "Nothing unread"}
+              {unreadCount > 0 ? `${unreadCount} unread` : "Nothing unread"}
             </p>
           </div>
           <Button
@@ -74,7 +85,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
             <div className="px-4 py-6 text-center">
               <p className="text-sm font-medium text-zinc-200">Notifications unavailable</p>
               <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-                The API notification endpoint could not be reached.
+                Notifications could not be loaded.
               </p>
               <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => void refetch()}>
                 Retry
@@ -85,34 +96,49 @@ export function NotificationBell({ unreadCount }: { unreadCount: number }) {
               <Check className="mx-auto size-5 text-emerald-300" />
               <p className="mt-2 text-sm font-medium text-zinc-200">You&apos;re all caught up</p>
               <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-                Unread reminders generated during this server session will appear here.
+                New alerts for your account will appear here.
               </p>
             </div>
           ) : (
             <ul className="divide-y divide-white/[0.05]">
-              {unread.slice(0, 6).map((notification) => (
-                <li key={notification.notificationId} className="flex items-start gap-3 px-4 py-3">
-                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#7c5cff]/25 bg-[#7c5cff]/10 text-[#c4b5fd]">
-                    <Bell className="size-3.5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs leading-relaxed text-zinc-200">{notification.message}</p>
-                    <p className="mt-1 text-[10px] text-zinc-500">
-                      {formatDateTime(notification.createdAt)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleMarkRead(notification.notificationId)}
-                    disabled={markRead.isPending}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
-                    aria-label={`Mark notification ${notification.notificationId} as read`}
-                    title="Mark as read"
-                  >
-                    <Check className="size-3.5" />
-                  </button>
-                </li>
-              ))}
+              {unread.slice(0, 6).map((notification) => {
+                const target = getNotificationTarget(notification);
+                return (
+                  <li key={notification.notificationId} className="flex items-start gap-3 px-4 py-3">
+                    <Link
+                      href={target.href}
+                      onClick={() => handleOpen(notification)}
+                      className="group flex min-w-0 flex-1 items-start gap-3 rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60"
+                    >
+                      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-[#7c5cff]/25 bg-[#7c5cff]/10 text-[#c4b5fd]">
+                        <Bell className="size-3.5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs leading-relaxed text-zinc-200 transition-colors group-hover:text-white">
+                          {notification.message}
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-zinc-500">
+                          <span>{formatDateTime(notification.createdAt)}</span>
+                          <span className="inline-flex items-center gap-0.5 font-medium text-[#c4b5fd]">
+                            {target.label}
+                            <ArrowRight className="size-2.5 transition-transform group-hover:translate-x-0.5" />
+                          </span>
+                        </p>
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void handleMarkRead(notification.notificationId)}
+                      disabled={markRead.isPending}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
+                      aria-label={`Mark notification ${notification.notificationId} as read`}
+                      title="Mark as read"
+                    >
+                      <Check className="size-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

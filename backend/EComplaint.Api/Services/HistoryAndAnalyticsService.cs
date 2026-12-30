@@ -699,7 +699,7 @@ public sealed class HistoryAndAnalyticsService : IHistoryAndAnalyticsService
                 Description: $"Filed for {head.CategoryName} ({head.SeverityLevel}) in {head.AreaName}.",
                 ActorName: head.ComplainantName,
                 ActorRole: "Complainant",
-                StatusBadge: head.ComplaintStatus,
+                StatusBadge: "Submitted",
                 RelatedId: head.ComplaintId,
                 FilePath: null)
         };
@@ -870,6 +870,7 @@ public sealed class HistoryAndAnalyticsService : IHistoryAndAnalyticsService
             ComplaintStatus: head.ComplaintStatus,
             DerivedLifecycleStatus: head.DerivedLifecycleStatus,
             ComplaintCreatedAt: head.ComplaintCreatedAt,
+            FirId: head.FirId,
             FirNumber: head.FirNumber,
             FirRegisteredAt: head.FirRegisteredAt,
             AssignedOfficerName: primarySchedule?.OfficerName,

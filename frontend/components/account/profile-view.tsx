@@ -197,8 +197,8 @@ function ProfileForm({
           Edit profile
         </CardTitle>
         <CardDescription>
-          Changes are saved with <code className="font-mono text-[11px]">PUT /api/me</code>. Your
-          name, email and role come from Clerk and the backend record and cannot be edited here.
+          Update your contact details here. Your name, email and role are managed by your
+          sign-in account and cannot be edited here.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -256,7 +256,7 @@ function ProfileForm({
               <Label htmlFor="profile-area">Area</Label>
               {areas.length === 0 ? (
                 <p className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2.5 text-xs text-amber-200">
-                  No areas are seeded in the backend yet, so an area cannot be selected.
+                  No areas are available yet, so an area cannot be selected.
                 </p>
               ) : (
                 <Controller
@@ -362,14 +362,14 @@ export function ProfileView() {
         <PageHeader
           eyebrow="Account"
           title="My profile"
-          description="Your account details as stored by the backend."
+          description="Your account details."
         />
         <ErrorState
           title="Could not load your profile"
-          message={getErrorMessage(me.error, "The profile endpoint did not respond.")}
+          message={getErrorMessage(me.error, "Your profile could not be loaded.")}
           hint={
             getApiErrorHint(status) ??
-            "GET /api/me provisions a Complainant row for first-time Clerk accounts and returns 403 for inactive profiles."
+            "Confirm you are signed in with an active account, then try again."
           }
           onRetry={() => void me.refetch()}
         />
@@ -387,7 +387,7 @@ export function ProfileView() {
       <PageHeader
         eyebrow="Account"
         title="My profile"
-        description="Loaded from GET /api/me. Complainants can update their CNIC, phone and area; staff accounts can update CNIC and phone."
+        description="Complainants can update their CNIC, phone and area; staff accounts can update CNIC and phone."
         actions={
           <Button
             type="button"
@@ -471,7 +471,7 @@ export function ProfileView() {
               </DetailRow>
             ) : null}
 
-            <DetailRow icon={Building2} label="Backend user ID">
+            <DetailRow icon={Building2} label="Account ID">
               <span className="font-mono text-xs">#{profile.userId}</span>
               <span className="mt-0.5 block text-xs text-zinc-400">
                 Member since {formatDate(profile.createdAt)}
@@ -485,7 +485,7 @@ export function ProfileView() {
         ) : areas.isError ? (
           <ErrorState
             title="Could not load areas"
-            message={getErrorMessage(areas.error, "The area lookup endpoint did not respond.")}
+            message={getErrorMessage(areas.error, "Areas could not be loaded.")}
             hint={getApiErrorHint(getErrorStatus(areas.error))}
             onRetry={() => void areas.refetch()}
           />

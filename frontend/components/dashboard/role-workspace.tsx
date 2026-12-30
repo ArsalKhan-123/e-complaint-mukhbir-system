@@ -95,7 +95,7 @@ export function RoleWorkspace({
             Your workspace sections
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Section definitions come from the backend&apos;s role-specific dashboard response.
+            A quick overview of the cases and tools available for your role.
           </p>
         </div>
         <Badge variant="secondary" className="w-fit gap-1.5">

@@ -17,6 +17,7 @@ export function useSchedules() {
     queryKey: ["schedules"],
     enabled: isLoaded && isSignedIn,
     queryFn: async ({ signal }) => fetchSchedules(await getAuthToken(), signal),
+    refetchInterval: 20_000,
     retry: 1,
   });
 }
@@ -28,7 +29,10 @@ export function useCreateSchedule() {
   return useMutation<string, Error, CreateSchedulePayload>({
     mutationFn: async (payload) => createSchedule(payload, await getAuthToken()),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["schedules"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["schedules"] }),
+        queryClient.invalidateQueries({ queryKey: ["member4"] }),
+      ]);
     },
   });
 }
@@ -43,6 +47,7 @@ export function useCompleteSchedule() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["schedules"] }),
         queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+        queryClient.invalidateQueries({ queryKey: ["member4"] }),
       ]);
     },
   });
@@ -58,6 +63,7 @@ export function useCompleteCaseSchedules() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["schedules"] }),
         queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+        queryClient.invalidateQueries({ queryKey: ["member4"] }),
       ]);
     },
   });

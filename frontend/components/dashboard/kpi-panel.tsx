@@ -108,7 +108,7 @@ export function KpiPanel({
               Operational KPIs
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Officer-only metrics returned by the station and overall KPI endpoints.
+              Station and overall performance metrics for Police Officers.
             </p>
           </div>
         </div>

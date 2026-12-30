@@ -93,26 +93,36 @@ public sealed class CaseScheduleService
         }
 
         const string firSql = """
-            SELECT c.AreaId
+            SELECT c.AreaId, c.ComplaintId, c.ComplainantId, a.StationName
             FROM dbo.FIRS AS f
             INNER JOIN dbo.Complaints AS c ON c.ComplaintId = f.ComplaintId
+            INNER JOIN dbo.Areas AS a ON a.AreaId = c.AreaId
             WHERE f.FirId = @FirId;
             """;
+
+        int complaintAreaId;
+        int complaintId;
+        int complainantId;
+        string stationName;
 
         await using (var firCmd = new SqlCommand(firSql, connection))
         {
             firCmd.Parameters.Add("@FirId", SqlDbType.Int).Value = firId;
-            var areaValue = await firCmd.ExecuteScalarAsync(cancellationToken);
-            if (areaValue is null || areaValue == DBNull.Value)
+            await using var reader = await firCmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 return false;
             }
 
-            var complaintAreaId = Convert.ToInt32(areaValue);
-            if (officerAreaId.HasValue && officerAreaId.Value != complaintAreaId)
-            {
-                return false;
-            }
+            complaintAreaId = reader.GetInt32(0);
+            complaintId = reader.GetInt32(1);
+            complainantId = reader.GetInt32(2);
+            stationName = reader.GetString(3);
+        }
+
+        if (!officerAreaId.HasValue || officerAreaId.Value != complaintAreaId)
+        {
+            return false;
         }
 
         const string insertSql = """
@@ -131,7 +141,20 @@ public sealed class CaseScheduleService
         insertCmd.Parameters.Add("@Type", SqlDbType.NVarChar, 80).Value = type.Trim();
 
         var result = await insertCmd.ExecuteScalarAsync(cancellationToken);
-        return result is not null && result != DBNull.Value;
+        if (result is null || result == DBNull.Value)
+        {
+            return false;
+        }
+
+        var scheduleId = Convert.ToInt32(result);
+        await InsertComplainantNotificationAsync(
+            connection,
+            transaction: null,
+            complainantId,
+            $"Your complaint #{complaintId}: a {type.Trim()} schedule (schedule #{scheduleId}) has been created for FIR #{firId} at {stationName}.",
+            cancellationToken);
+
+        return true;
     }
 
     public async Task<bool> MarkScheduleCompletedAsync(
@@ -150,6 +173,44 @@ public sealed class CaseScheduleService
 
         try
         {
+            const string infoSql = """
+                SELECT c.ComplaintId, c.ComplainantId, a.StationName, s.Type, u.FullName
+                FROM dbo.CaseSchedules AS s
+                INNER JOIN dbo.FIRS AS f ON f.FirId = s.FirId
+                INNER JOIN dbo.Complaints AS c ON c.ComplaintId = f.ComplaintId
+                INNER JOIN dbo.Areas AS a ON a.AreaId = c.AreaId
+                INNER JOIN dbo.PoliceOfficers AS p ON p.OfficerId = s.AssignedOfficerId
+                INNER JOIN dbo.Users AS u ON u.UserId = p.UserId
+                WHERE s.ScheduleId = @ScheduleId
+                  AND s.CaseStatus = N'Pending'
+                  AND p.UserId = @OfficerUserId
+                  AND p.IsActive = 1;
+                """;
+
+            int complaintId;
+            int complainantId;
+            string stationName;
+            string scheduleType;
+            string officerName;
+
+            await using (var infoCmd = new SqlCommand(infoSql, connection, tx))
+            {
+                infoCmd.Parameters.Add("@ScheduleId", SqlDbType.Int).Value = scheduleId;
+                infoCmd.Parameters.Add("@OfficerUserId", SqlDbType.Int).Value = officerUserId;
+                await using var reader = await infoCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    await tx.RollbackAsync(cancellationToken);
+                    return false;
+                }
+
+                complaintId = reader.GetInt32(0);
+                complainantId = reader.GetInt32(1);
+                stationName = reader.GetString(2);
+                scheduleType = reader.GetString(3);
+                officerName = reader.GetString(4);
+            }
+
             const string scheduleSql = """
                 UPDATE dbo.CaseSchedules
                 SET CaseStatus = N'Completed'
@@ -184,6 +245,13 @@ public sealed class CaseScheduleService
                 await reminderCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            await InsertComplainantNotificationAsync(
+                connection,
+                tx,
+                complainantId,
+                $"Your complaint #{complaintId}: the {scheduleType} scheduled with {officerName} at {stationName} has been marked completed.",
+                cancellationToken);
+
             await tx.CommitAsync(cancellationToken);
             return true;
         }
@@ -210,6 +278,42 @@ public sealed class CaseScheduleService
 
         try
         {
+            const string infoSql = """
+                SELECT TOP (1) c.ComplaintId, c.ComplainantId, a.StationName, u.FullName
+                FROM dbo.CaseSchedules AS s
+                INNER JOIN dbo.FIRS AS f ON f.FirId = s.FirId
+                INNER JOIN dbo.Complaints AS c ON c.ComplaintId = f.ComplaintId
+                INNER JOIN dbo.Areas AS a ON a.AreaId = c.AreaId
+                INNER JOIN dbo.PoliceOfficers AS p ON p.OfficerId = s.AssignedOfficerId
+                INNER JOIN dbo.Users AS u ON u.UserId = p.UserId
+                WHERE s.FirId = @FirId
+                  AND s.CaseStatus = N'Pending'
+                  AND p.UserId = @OfficerUserId
+                  AND p.IsActive = 1;
+                """;
+
+            int complaintId;
+            int complainantId;
+            string stationName;
+            string officerName;
+
+            await using (var infoCmd = new SqlCommand(infoSql, connection, tx))
+            {
+                infoCmd.Parameters.Add("@FirId", SqlDbType.Int).Value = firId;
+                infoCmd.Parameters.Add("@OfficerUserId", SqlDbType.Int).Value = officerUserId;
+                await using var reader = await infoCmd.ExecuteReaderAsync(cancellationToken);
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    await tx.RollbackAsync(cancellationToken);
+                    return false;
+                }
+
+                complaintId = reader.GetInt32(0);
+                complainantId = reader.GetInt32(1);
+                stationName = reader.GetString(2);
+                officerName = reader.GetString(3);
+            }
+
             const string scheduleSql = """
                 UPDATE dbo.CaseSchedules
                 SET CaseStatus = N'Completed'
@@ -252,6 +356,13 @@ public sealed class CaseScheduleService
                 await reminderCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            await InsertComplainantNotificationAsync(
+                connection,
+                tx,
+                complainantId,
+                $"Your complaint #{complaintId}: all pending schedules for FIR #{firId} at {stationName} were marked completed by {officerName}.",
+                cancellationToken);
+
             await tx.CommitAsync(cancellationToken);
             return true;
         }
@@ -260,5 +371,28 @@ public sealed class CaseScheduleService
             await tx.RollbackAsync(cancellationToken);
             throw;
         }
+    }
+
+    private static async Task InsertComplainantNotificationAsync(
+        SqlConnection connection,
+        SqlTransaction? transaction,
+        int userId,
+        string message,
+        CancellationToken cancellationToken)
+    {
+        if (message.Length > 500)
+        {
+            message = message[..497] + "...";
+        }
+
+        const string sql = """
+            INSERT INTO dbo.AppNotifications (UserId, ReminderId, Message, IsRead)
+            VALUES (@UserId, NULL, @Message, 0);
+            """;
+
+        await using var command = new SqlCommand(sql, connection, transaction);
+        command.Parameters.Add("@UserId", SqlDbType.Int).Value = userId;
+        command.Parameters.Add("@Message", SqlDbType.NVarChar, 500).Value = message;
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

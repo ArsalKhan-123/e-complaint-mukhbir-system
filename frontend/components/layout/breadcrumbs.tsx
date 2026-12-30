@@ -37,7 +37,7 @@ function buildCrumbs(pathname: string): Crumb[] {
       reminders: "Reminders",
       notifications: "Notifications",
       profile: "My profile",
-      docs: "Documentation",
+      docs: "Help & guide",
     };
     return {
       label: labelMap[segment] ?? humanize(segment),

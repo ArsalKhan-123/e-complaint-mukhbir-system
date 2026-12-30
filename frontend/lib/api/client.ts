@@ -71,7 +71,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiError(
-      "Unable to reach the API server. Make sure the backend is running and NEXT_PUBLIC_API_BASE_URL points to it.",
+      "We couldn't reach the service. Check your connection and try again.",
       0
     );
   }
@@ -92,7 +92,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       }
     }
 
-    if (!message) message = `Request failed with status ${response.status}.`;
+    if (!message) message = "Something went wrong. Please try again.";
     throw new ApiError(message, response.status, payload);
   }
 
@@ -102,7 +102,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     return JSON.parse(rawText) as T;
   } catch {
-    throw new ApiError("The API returned an unexpected response format.", response.status, rawText);
+    throw new ApiError("The service returned an unexpected response. Please try again.", response.status, rawText);
   }
 }
 
@@ -119,15 +119,15 @@ export function getErrorStatus(error: unknown): number | null {
 export function getApiErrorHint(status: number | null): string | null {
   switch (status) {
     case 0:
-      return "Confirm the ASP.NET Core API is running at the URL configured in NEXT_PUBLIC_API_BASE_URL.";
+      return "We couldn't reach the service. Check your internet connection and try again.";
     case 401:
-      return "The Clerk session token was missing or rejected. Sign in again, and verify the API authentication configuration.";
+      return "Your session has expired. Please sign in again.";
     case 403:
-      return "This account is authenticated but not authorised. A Clerk account must match an active row in dbo.Users (and dbo.PoliceOfficers for officers), and the API may need authentication configured.";
+      return "Your account does not have access to this feature, or it may not be active.";
     case 404:
-      return "The requested record was not found, or the endpoint is unavailable in the running backend.";
+      return "We couldn't find the requested record. It may have been removed or is unavailable.";
     case 500:
-      return "The API reported an internal error. Check the SQL Server connection string, database views, and stored procedures required by the backend.";
+      return "Something went wrong on our side. Please try again in a moment.";
     default:
       return null;
   }

@@ -591,7 +591,7 @@ export function LandingPage() {
               </Link>
             ) : null}
             <Link href="/docs" className="transition-colors hover:text-zinc-300">
-              Help &amp; technical docs
+              Help &amp; user guide
             </Link>
           </nav>
         </div>

@@ -86,8 +86,8 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/docs",
-    label: "Documentation",
-    description: "Architecture, API mapping and backend limitations",
+    label: "Help & guide",
+    description: "How to use each workspace and role",
     icon: BookOpen,
     group: "Reference",
   },

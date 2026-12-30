@@ -10,13 +10,14 @@ import {
 import type { MukhbirVerifyPayload, MukhbirVerifyResponse } from "@/types/operations";
 
 /** Own verification queue for the signed-in Mukhbir (API resolves identity from token). */
-export function useMyMukhbirNotifications() {
+export function useMyMukhbirNotifications(options: { enabled?: boolean } = {}) {
   const { isLoaded, isSignedIn, getAuthToken } = useClerkToken();
 
   return useQuery({
     queryKey: ["mukhbir", "notifications", "me"],
-    enabled: isLoaded && isSignedIn,
+    enabled: isLoaded && isSignedIn && (options.enabled ?? true),
     queryFn: async ({ signal }) => fetchMyMukhbirNotifications(await getAuthToken(), signal),
+    refetchInterval: 20_000,
     retry: 1,
   });
 }

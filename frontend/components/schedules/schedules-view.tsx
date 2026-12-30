@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  FileText,
   Loader2,
   Plus,
   RefreshCw,
@@ -54,6 +56,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMyHistory } from "@/hooks/use-member4";
 import {
   useCompleteCaseSchedules,
   useCompleteSchedule,
@@ -93,10 +96,12 @@ function fieldErrorId(field: string) {
 
 function ScheduleFormDialog({
   defaultScheduleDateTime,
+  defaultFirId,
   onClose,
   onCreated,
 }: {
   defaultScheduleDateTime: string;
+  defaultFirId?: string;
   onClose: () => void;
   onCreated: (message: string) => void;
 }) {
@@ -109,7 +114,7 @@ function ScheduleFormDialog({
   } = useForm<ScheduleFormValues>({
     resolver: zodResolver(scheduleSchema),
     defaultValues: {
-      firId: "",
+      firId: defaultFirId ?? "",
       scheduleDateTime: defaultScheduleDateTime,
       type: "",
     },
@@ -138,9 +143,8 @@ function ScheduleFormDialog({
             New case schedule
           </DialogTitle>
           <DialogDescription>
-            Schedules reference an existing FIR at your station area and are automatically assigned
-            to your signed-in Police Officer account. The checked-in API does not expose a FIR
-            lookup endpoint, so enter the real FIR ID below.
+            Schedules reference an existing FIR at your station area and are assigned to your
+            Police Officer account. Enter the FIR ID shown on the case.
           </DialogDescription>
         </DialogHeader>
 
@@ -164,8 +168,8 @@ function ScheduleFormDialog({
                 </p>
               ) : (
                 <p className="text-[11px] text-zinc-500">
-                  The dbo.FIRS primary key. The API rejects FIRs that do not belong to your station
-                  area.
+                  Enter the FIR ID shown on the case. Only FIRs from your station area can be
+                  scheduled.
                 </p>
               )}
             </div>
@@ -186,7 +190,7 @@ function ScheduleFormDialog({
                 </p>
               ) : (
                 <p className="text-[11px] text-zinc-500">
-                  Sent to the API as an ISO-8601 UTC timestamp. Converted from your local time.
+                  The schedule date and time are saved in your local time.
                 </p>
               )}
             </div>
@@ -214,7 +218,7 @@ function ScheduleFormDialog({
                 </p>
               ) : (
                 <p className="text-[11px] text-zinc-500">
-                  Free text accepted by the API. Status defaults to Pending in the database.
+                  Optional label such as Inquiry or Follow-up. New schedules start as Pending.
                 </p>
               )}
             </div>
@@ -288,21 +292,49 @@ function SchedulesSkeleton() {
 
 export function SchedulesView() {
   const { data, isLoading, isError, error, refetch, isFetching } = useSchedules();
+  const { data: history = [] } = useMyHistory();
   const completeMutation = useCompleteSchedule();
   const completeCaseMutation = useCompleteCaseSchedules();
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [createDefault, setCreateDefault] = useState<string | null>(null);
+  const [createDialog, setCreateDialog] = useState<{
+    scheduleDateTime: string;
+    firId?: string;
+  } | null>(null);
   const [completeTarget, setCompleteTarget] = useState<CaseSchedule | null>(null);
   const [completeCaseTarget, setCompleteCaseTarget] = useState<{ firId: number; scheduleCount: number } | null>(null);
 
-  function openCreateDialog() {
-    setCreateDefault(toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)));
+  function openCreateDialog(firId?: number) {
+    setCreateDialog({
+      scheduleDateTime: toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)),
+      firId: firId && firId > 0 ? String(firId) : undefined,
+    });
   }
 
+  useEffect(() => {
+    const firParam = new URLSearchParams(window.location.search).get("firId");
+    if (!firParam) return;
+    const parsed = Number(firParam);
+    if (!Number.isInteger(parsed) || parsed <= 0) return;
+    setCreateDialog({
+      scheduleDateTime: toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000)),
+      firId: String(parsed),
+    });
+  }, []);
+
   const schedules = useMemo(() => data ?? [], [data]);
+  const awaitingScheduling = useMemo(
+    () =>
+      history.filter(
+        (item) =>
+          typeof item.firId === "number" &&
+          item.firId > 0 &&
+          item.scheduleId === null
+      ),
+    [history]
+  );
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -386,14 +418,13 @@ export function SchedulesView() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Module 5 · Case operations"
+          eyebrow="Case operations"
           title="Case schedules"
           description="Create and complete inquiry schedules for FIRs at your station."
         />
         <ErrorState
           title="Could not load case schedules"
-          message={getErrorMessage(error, "The CaseSchedule endpoint did not respond.")}
-          hint="Confirm the API is running and that the CaseScheduleService dependency and database connection are registered in the backend."
+          message={getErrorMessage(error, "Case schedules could not be loaded.")}
           onRetry={() => void refetch()}
         />
       </div>
@@ -403,7 +434,7 @@ export function SchedulesView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Module 5 · Case operations"
+        eyebrow="Case operations"
         title="Case schedules"
         description="Create schedules against a FIR at your station and complete individual schedules or every pending schedule for a case. Every list and action is scoped to your signed-in Police Officer account."
         actions={
@@ -418,7 +449,7 @@ export function SchedulesView() {
               <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
               {isFetching ? "Refreshing…" : "Refresh"}
             </Button>
-            <Button type="button" size="sm" onClick={openCreateDialog}>
+            <Button type="button" size="sm" onClick={() => openCreateDialog()}>
               <Plus className="size-3.5" />
               New schedule
             </Button>
@@ -426,13 +457,63 @@ export function SchedulesView() {
         }
       />
 
-      <Notice tone="info" title="Scoped to your Police Officer account">
-        The API resolves your identity from the Clerk token and only accepts Police Officer
-        accounts. Schedules are assigned to you automatically and the list shows only your own
-        schedules. FIR lookup APIs are not present in the backend, so creation requires a real FIR
-        ID from your station area. The API does not expose reschedule, reassignment or delete
-        operations, and responses are plain text.
+      <Notice tone="info" title="Your assigned schedules">
+        Schedules shown here belong to your Police Officer account. New schedules are assigned to
+        you automatically. Each schedule can be completed individually, or you can complete all
+        pending schedules for a case together.
       </Notice>
+
+      {awaitingScheduling.length > 0 ? (
+        <Card className="border-[#7c5cff]/20 bg-[#7c5cff]/[0.04] p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <FileText className="mt-0.5 size-4 shrink-0 text-[#c4b5fd]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-zinc-100">FIRs awaiting a schedule</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
+                Verified FIRs at your station that do not have a schedule yet. Open the case details
+                or create a schedule directly.
+              </p>
+              <ul className="mt-3 space-y-2">
+                {awaitingScheduling.map((item) => {
+                  if (!item.firId) return null;
+                  return (
+                    <li
+                      key={item.complaintId}
+                      className="flex flex-col gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-zinc-100">
+                          {item.firNumber ?? `FIR #${item.firId}`}
+                          <span className="ml-2 font-mono text-[10px] font-normal text-zinc-500">
+                            Complaint #{item.complaintId}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                          {item.categoryName} · {item.areaName} · {item.stationName} ·{" "}
+                          {formatDateTime(item.incidentDateTime)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <Button asChild variant="secondary" size="sm">
+                          <Link href={`/complaints/${item.complaintId}`}>View case</Link>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => openCreateDialog(item.firId ?? undefined)}
+                        >
+                          <Plus className="size-3.5" />
+                          Create schedule
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Total schedules" value={schedules.length} tone="text-zinc-50" />
@@ -509,9 +590,9 @@ export function SchedulesView() {
         <EmptyState
           icon={CalendarClock}
           title="No case schedules yet"
-          description="The API returned an empty schedule list for your officer account. Create a schedule for an existing FIR at your station."
+          description="Create a schedule for an existing FIR at your station."
           action={
-            <Button type="button" size="sm" onClick={openCreateDialog}>
+            <Button type="button" size="sm" onClick={() => openCreateDialog()}>
               <Plus className="size-3.5" />
               New schedule
             </Button>
@@ -521,7 +602,7 @@ export function SchedulesView() {
         <EmptyState
           icon={SearchX}
           title="No schedules match these filters"
-          description="Adjust the search text or status filter. Filtering is performed locally over the full schedule list."
+          description="Adjust the search text or status filter."
           action={
             <Button
               type="button"
@@ -721,12 +802,13 @@ export function SchedulesView() {
       )}
 
       {/* Create dialog */}
-      {createDefault !== null ? (
+      {createDialog !== null ? (
         <ScheduleFormDialog
-          defaultScheduleDateTime={createDefault}
-          onClose={() => setCreateDefault(null)}
+          defaultScheduleDateTime={createDialog.scheduleDateTime}
+          defaultFirId={createDialog.firId}
+          onClose={() => setCreateDialog(null)}
           onCreated={(message) => {
-            setCreateDefault(null);
+            setCreateDialog(null);
             toast.success("Schedule created", { description: message });
           }}
         />
@@ -744,11 +826,8 @@ export function SchedulesView() {
               Schedule <span className="font-mono text-zinc-300">#{completeTarget?.scheduleId}</span>{" "}
               ({completeTarget?.type}) for FIR{" "}
               <span className="font-mono text-zinc-300">#{completeTarget?.firId}</span> will be marked{" "}
-              <span className="text-zinc-300">Completed</span> through{" "}
-              <code className="font-mono text-[11px] text-zinc-300">
-                PUT /api/CaseSchedule/{completeTarget?.scheduleId}/complete
-              </code>
-              .
+              <span className="text-zinc-300">Completed</span>. Its active reminders will also be
+              completed.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -785,13 +864,11 @@ export function SchedulesView() {
               Complete every pending schedule for this FIR?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This calls{" "}
-              <code className="font-mono text-[11px] text-zinc-300">
-                PUT /api/CaseSchedule/case/{completeCaseTarget?.firId}/complete
-              </code>
-              , marking all pending schedules for FIR{" "}
-              <span className="font-mono text-zinc-300">#{completeCaseTarget?.firId}</span> as
-              Completed. The API reports {completeCaseTarget?.scheduleCount ?? 0} pending schedule
+              All pending schedules for FIR{" "}
+              <span className="font-mono text-zinc-300">#{completeCaseTarget?.firId}</span> will be
+              marked Completed, along with their active reminders. There{" "}
+              {(completeCaseTarget?.scheduleCount ?? 0) === 1 ? "is" : "are"}{" "}
+              {completeCaseTarget?.scheduleCount ?? 0} pending schedule
               {(completeCaseTarget?.scheduleCount ?? 0) === 1 ? "" : "s"} for this FIR right now.
             </AlertDialogDescription>
           </AlertDialogHeader>

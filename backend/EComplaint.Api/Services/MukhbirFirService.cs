@@ -130,7 +130,7 @@ public class MukhbirFirService
         try
         {
             const string fetchSql = @"
-                SELECT mn.ComplaintId, mn.MukhbirUserId, mn.ResponseStatus, a.StationName, a.StationAddress
+                SELECT mn.ComplaintId, mn.MukhbirUserId, mn.ResponseStatus, a.StationName, a.StationAddress, c.ComplainantId, c.AreaId
                 FROM MukhbirNotifications mn
                 INNER JOIN Complaints c ON mn.ComplaintId = c.ComplaintId
                 LEFT JOIN Areas a ON c.AreaId = a.AreaId
@@ -141,6 +141,8 @@ public class MukhbirFirService
             string currentStatus;
             string stationName;
             string stationAddress;
+            int complainantUserId;
+            int complaintAreaId;
 
             using (var fetchCmd = new SqlCommand(fetchSql, conn, tx))
             {
@@ -157,6 +159,8 @@ public class MukhbirFirService
                 currentStatus = reader.GetString(2);
                 stationName = reader.IsDBNull(3) ? "Assigned Police Station" : reader.GetString(3);
                 stationAddress = reader.IsDBNull(4) ? "Sector Jurisdiction" : reader.GetString(4);
+                complainantUserId = reader.GetInt32(5);
+                complaintAreaId = reader.GetInt32(6);
             }
 
             if (assignedMukhbirId != mukhbirUserId)
@@ -216,19 +220,63 @@ public class MukhbirFirService
                 insertFirCmd.Parameters.AddWithValue("@VerifiedByMukhbirId", mukhbirUserId);
                 insertFirCmd.Parameters.AddWithValue("@StationInstruction", instruction);
 
-                using var firReader = await insertFirCmd.ExecuteReaderAsync();
-                if (await firReader.ReadAsync())
+                using (var firReader = await insertFirCmd.ExecuteReaderAsync())
                 {
-                    createdFir = new FirRecord
+                    if (await firReader.ReadAsync())
                     {
-                        FirId = firReader.GetInt32(0),
-                        FirNumber = firNumber,
-                        ComplaintId = complaintId,
-                        VerifiedByMukhbirId = mukhbirUserId,
-                        StationInstruction = instruction,
-                        RegisteredAt = firReader.GetDateTime(1)
-                    };
+                        createdFir = new FirRecord
+                        {
+                            FirId = firReader.GetInt32(0),
+                            FirNumber = firNumber,
+                            ComplaintId = complaintId,
+                            VerifiedByMukhbirId = mukhbirUserId,
+                            StationInstruction = instruction,
+                            RegisteredAt = firReader.GetDateTime(1)
+                        };
+                    }
                 }
+
+                if (createdFir is not null)
+                {
+                    const string notifyOfficersSql = """
+                        INSERT INTO dbo.AppNotifications (UserId, ReminderId, Message, IsRead)
+                        SELECT u.UserId, NULL, @Message, 0
+                        FROM dbo.Users AS u
+                        INNER JOIN dbo.PoliceOfficers AS p ON p.UserId = u.UserId
+                        WHERE u.Role = N'PoliceOfficer'
+                          AND u.IsActive = 1
+                          AND p.IsActive = 1
+                          AND p.AreaId = @AreaId;
+                        """;
+
+                    await using var notifyCmd = new SqlCommand(notifyOfficersSql, conn, tx);
+                    notifyCmd.Parameters.Add("@Message", SqlDbType.NVarChar, 500).Value =
+                        $"New FIR {firNumber} (complaint #{complaintId}) for {stationName} is ready for scheduling.";
+                    notifyCmd.Parameters.Add("@AreaId", SqlDbType.Int).Value = complaintAreaId;
+                    await notifyCmd.ExecuteNonQueryAsync();
+                }
+            }
+
+            string complainantMessage = isVerified
+                ? createdFir is not null
+                    ? $"Your complaint #{complaintId} has been verified by the Area Mukhbir. FIR {createdFir.FirNumber} has been registered at {stationName}."
+                    : $"Your complaint #{complaintId} has been verified by the Area Mukhbir."
+                : $"Your complaint #{complaintId} was rejected by the Area Mukhbir as a false report. Remarks: {remarks.Trim()}";
+            if (complainantMessage.Length > 500)
+            {
+                complainantMessage = complainantMessage[..497] + "...";
+            }
+
+            const string notifyComplainantSql = """
+                INSERT INTO dbo.AppNotifications (UserId, ReminderId, Message, IsRead)
+                VALUES (@UserId, NULL, @Message, 0);
+                """;
+
+            await using (var complainantNotifyCmd = new SqlCommand(notifyComplainantSql, conn, tx))
+            {
+                complainantNotifyCmd.Parameters.Add("@UserId", SqlDbType.Int).Value = complainantUserId;
+                complainantNotifyCmd.Parameters.Add("@Message", SqlDbType.NVarChar, 500).Value = complainantMessage;
+                await complainantNotifyCmd.ExecuteNonQueryAsync();
             }
 
             tx.Commit();
@@ -255,6 +303,25 @@ public class MukhbirFirService
         using var conn = _dbFactory.CreateConnection();
         await conn.OpenAsync();
 
+        const string statusSql = "SELECT Status FROM dbo.Complaints WHERE ComplaintId = @ComplaintId;";
+        string? status;
+        await using (var statusCmd = new SqlCommand(statusSql, conn))
+        {
+            statusCmd.Parameters.AddWithValue("@ComplaintId", complaintId);
+            status = await statusCmd.ExecuteScalarAsync() as string;
+        }
+
+        if (status is null)
+        {
+            return (false, $"Complaint #{complaintId} not found.");
+        }
+
+        if (!string.Equals(status, "Complete", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, $"Complaint #{complaintId} is not locked yet. No data was changed.");
+        }
+
+        await using var tx = (SqlTransaction)await conn.BeginTransactionAsync();
         try
         {
             const string tamperSql = @"
@@ -262,19 +329,33 @@ public class MukhbirFirService
                 SET ChatSummary = 'UNAUTHORIZED TAMPER ATTEMPT'
                 WHERE ComplaintId = @ComplaintId;";
 
-            using var cmd = new SqlCommand(tamperSql, conn);
+            await using var cmd = new SqlCommand(tamperSql, conn, tx);
             cmd.Parameters.AddWithValue("@ComplaintId", complaintId);
             int rows = await cmd.ExecuteNonQueryAsync();
+            await tx.RollbackAsync();
 
             if (rows == 0)
             {
                 return (false, $"Complaint #{complaintId} not found.");
             }
 
-            return (false, $"Warning: Complaint #{complaintId} was modified (it was not in Complete state).");
+            return (false, $"Warning: the lock trigger did not block the test update. The change was rolled back.");
         }
         catch (SqlException ex)
         {
+            try
+            {
+                await tx.RollbackAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // The trigger already rolled back the transaction.
+            }
+            catch (SqlException)
+            {
+                // The trigger already rolled back the transaction.
+            }
+
             return (true, $"SQL Server Trigger (trg_LockVerifiedComplaint) Blocked Tampering: {ex.Message}");
         }
     }

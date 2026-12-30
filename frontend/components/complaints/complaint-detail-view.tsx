@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -21,8 +22,10 @@ import {
   RefreshCw,
   ShieldCheck,
   UserRound,
+  XCircle,
 } from "lucide-react";
 import { motion } from "motion/react";
+import { toast } from "sonner";
 import { EmptyState, ErrorState } from "@/components/shared/data-state";
 import { Notice } from "@/components/shared/notice";
 import { SeverityBadge, StatusBadge } from "@/components/shared/status-badge";
@@ -30,10 +33,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  FirReceiptDialog,
+  VerifyDialog,
+  isPendingMukhbirNotification,
+  type VerificationDecision,
+} from "@/components/verification/verification-workbench";
+import { useMe } from "@/hooks/use-account";
 import { useComplaintTimeline } from "@/hooks/use-member4";
+import { useMyMukhbirNotifications } from "@/hooks/use-mukhbir";
 import { getApiErrorHint, getErrorStatus, getErrorMessage } from "@/lib/api/client";
 import { cn, formatDate, formatDateTime, humanize } from "@/lib/utils";
 import type { ComplaintTimelineDto, TimelineEventDto } from "@/types/member4";
+import type { FirRecord, MukhbirNotification } from "@/types/operations";
 
 function eventStyle(eventType: string): { Icon: LucideIcon; tone: string } {
   const normalized = eventType.toLowerCase();
@@ -196,7 +208,7 @@ function DetailContent({ timeline }: { timeline: ComplaintTimelineDto }) {
                 <FileText className="size-4 text-zinc-400" />
                 Complaint summary
               </CardTitle>
-              <StatusBadge status={timeline.complaintStatus} />
+              <StatusBadge status={timeline.derivedLifecycleStatus} />
             </CardHeader>
             <CardContent>
               {timeline.chatSummary ? (
@@ -209,8 +221,8 @@ function DetailContent({ timeline }: { timeline: ComplaintTimelineDto }) {
                 </p>
               )}
               <p className="mt-3 text-[11px] leading-relaxed text-zinc-600">
-                The summary is read-only and protected from modification once the complaint is
-                completed by a database trigger.
+                The summary is read-only and protected from modification once the complaint has
+                been verified or rejected.
               </p>
             </CardContent>
           </Card>
@@ -230,7 +242,7 @@ function DetailContent({ timeline }: { timeline: ComplaintTimelineDto }) {
                   className="py-8"
                   icon={History}
                   title="No timeline events"
-                  description="The timeline endpoint returned this complaint without recorded events."
+                  description="No timeline events have been recorded for this complaint yet."
                 />
               ) : (
                 <ol className="space-y-0">
@@ -335,8 +347,8 @@ function DetailContent({ timeline }: { timeline: ComplaintTimelineDto }) {
                     ))}
                   </ul>
                   <p className="text-[11px] leading-relaxed text-zinc-600">
-                    Only stored path metadata is returned by the API; file download and upload are
-                    not exposed by the current backend.
+                    File names and paths are shown for reference. Uploading and downloading
+                    evidence files is not available yet.
                   </p>
                 </>
               )}
@@ -379,6 +391,33 @@ function DetailContent({ timeline }: { timeline: ComplaintTimelineDto }) {
 export function ComplaintDetailView({ complaintId }: { complaintId: number }) {
   const validId = Number.isInteger(complaintId) && complaintId > 0;
   const { data, isLoading, isError, error, refetch, isFetching } = useComplaintTimeline(complaintId);
+  const { data: profile } = useMe();
+  const isMukhbir = profile?.role === "Mukhbir";
+  const isOfficer = profile?.role === "PoliceOfficer";
+  const { data: mukhbirNotifications = [] } = useMyMukhbirNotifications({ enabled: isMukhbir });
+  const [verifyTarget, setVerifyTarget] = useState<{
+    notification: MukhbirNotification;
+    decision: VerificationDecision;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{ fir: FirRecord; message: string } | null>(null);
+
+  const pendingNotification = useMemo(() => {
+    if (
+      !isMukhbir ||
+      !data ||
+      data.complaintId !== complaintId ||
+      data.derivedLifecycleStatus.toLowerCase() !== "pending"
+    ) {
+      return null;
+    }
+    return (
+      mukhbirNotifications.find(
+        (notification) =>
+          notification.complaintId === complaintId &&
+          isPendingMukhbirNotification(notification)
+      ) ?? null
+    );
+  }, [complaintId, data, isMukhbir, mukhbirNotifications]);
 
   const backLink = (
     <Link
@@ -416,14 +455,14 @@ export function ComplaintDetailView({ complaintId }: { complaintId: number }) {
       status === 403
         ? "Timelines are limited to the complainant who filed the complaint, a Mukhbir for that area or who acted on it, and an officer assigned to the case or matching the station."
         : status === 404
-          ? "Check the complaint ID. If the record exists in SQL Server, confirm that dbo.vw_FullCaseHistory is installed in the target database."
+          ? "Check the complaint ID and confirm that the complaint still exists."
           : getApiErrorHint(status);
     return (
       <div className="space-y-6">
         {backLink}
         <ErrorState
           title={title}
-          message={getErrorMessage(error, "The timeline endpoint did not respond.")}
+          message={getErrorMessage(error, "This complaint's timeline could not be loaded.")}
           hint={hint}
           onRetry={() => void refetch()}
         />
@@ -455,17 +494,73 @@ export function ComplaintDetailView({ complaintId }: { complaintId: number }) {
             {data.firNumber ? ` · FIR ${data.firNumber}` : " · No FIR registered"}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-        >
-          <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
-          {isFetching ? "Refreshing…" : "Refresh"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isOfficer && data.firId ? (
+            <Button asChild size="sm">
+              <Link
+                href={
+                  data.events.some((event) => event.eventType === "ScheduleCreated")
+                    ? "/schedules"
+                    : `/schedules?firId=${data.firId}`
+                }
+              >
+                <CalendarClock className="size-3.5" />
+                {data.events.some((event) => event.eventType === "ScheduleCreated")
+                  ? "View schedules"
+                  : "Create schedule"}
+              </Link>
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
+            {isFetching ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
       </div>
+
+      {pendingNotification ? (
+        <Card className="flex flex-col gap-4 border-amber-500/25 bg-amber-500/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-medium text-zinc-100">
+              <ShieldCheck className="size-4 text-amber-300" />
+              Mukhbir decision required
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+              This complaint is waiting for your review. Verify it to generate an FIR, or reject it
+              as a false report with remarks.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() =>
+                setVerifyTarget({ notification: pendingNotification, decision: "Rejected" })
+              }
+            >
+              <XCircle className="size-3.5" />
+              Reject
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                setVerifyTarget({ notification: pendingNotification, decision: "Verified" })
+              }
+            >
+              <ShieldCheck className="size-3.5" />
+              Verify &amp; generate FIR
+            </Button>
+          </div>
+        </Card>
+      ) : null}
 
       {data.derivedLifecycleStatus.toLowerCase() === "falsereport" ? (
         <Notice tone="danger" title="Recorded as a false report">
@@ -475,6 +570,22 @@ export function ComplaintDetailView({ complaintId }: { complaintId: number }) {
       ) : null}
 
       <DetailContent timeline={data} />
+
+      {verifyTarget ? (
+        <VerifyDialog
+          key={`${verifyTarget.notification.notificationId}-${verifyTarget.decision}`}
+          notification={verifyTarget.notification}
+          decision={verifyTarget.decision}
+          onClose={() => setVerifyTarget(null)}
+          onVerified={(message, fir) => {
+            setVerifyTarget(null);
+            toast.success(message || "Decision recorded.");
+            if (fir) setReceipt({ fir, message });
+          }}
+        />
+      ) : null}
+
+      {receipt ? <FirReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );
 }

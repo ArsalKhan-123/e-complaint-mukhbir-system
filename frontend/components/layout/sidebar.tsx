@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, ShieldCheck } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMe } from "@/hooks/use-account";
-import { getApiBaseUrl } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { isNavItemActive, NAV_GROUPS, NAV_ITEMS, type NavRole } from "./navigation";
 
@@ -34,7 +33,6 @@ export function Sidebar({
   unreadCount: number;
 }) {
   const pathname = usePathname();
-  const apiBase = getApiBaseUrl();
   const { data: me } = useMe();
   const role = me?.role as NavRole | undefined;
   const visibleItems = NAV_ITEMS.filter(
@@ -147,23 +145,6 @@ export function Sidebar({
       </nav>
 
       <div className={cn("shrink-0 border-t border-white/[0.06] p-3", collapsed && "px-2.5")}>
-        {!collapsed ? (
-          <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                API endpoint
-              </span>
-              <span className="size-1.5 rounded-full bg-[#34d399] shadow-[0_0_10px_rgba(52,211,153,0.8)]" />
-            </div>
-            <p className="mt-1 truncate font-mono text-[11px] text-zinc-300" title={apiBase}>
-              {apiBase}
-            </p>
-            <p className="mt-1 text-[10px] leading-relaxed text-zinc-600">
-              Live contract only — no mock data.
-            </p>
-          </div>
-        ) : null}
-
         {onToggleCollapse ? (
           <button
             type="button"

@@ -217,7 +217,7 @@ export function AnalyticsCharts({ charts }: { charts: ChartDataDto[] }) {
           Analytics
         </h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Donut and bar datasets returned by <code className="font-mono text-[11px]">/api/dashboard/charts</code>.
+          Visual summaries of complaint status, categories and case outcomes.
         </p>
       </div>
 
@@ -226,7 +226,7 @@ export function AnalyticsCharts({ charts }: { charts: ChartDataDto[] }) {
           compact
           icon={BarChart3}
           title="No chart datasets yet"
-          description="The charts endpoint returned an empty set. Charts will appear as complaints and decisions are recorded."
+          description="Charts will appear as complaints and verification decisions are recorded."
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">

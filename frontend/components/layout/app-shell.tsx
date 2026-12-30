@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
-import { getApiBaseUrl } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useUnreadNotifications } from "@/hooks/use-notifications";
 import { Breadcrumbs } from "./breadcrumbs";
@@ -16,7 +15,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: unread } = useUnreadNotifications();
   const unreadCount = unread?.length ?? 0;
-  const apiBase = getApiBaseUrl();
 
   return (
     <div className="relative min-h-dvh">
@@ -71,7 +69,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <footer className="mt-auto border-t border-white/[0.05] px-4 py-4 text-[11px] leading-relaxed text-zinc-600 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <span>E-Complaint &amp; Mukhbir System — operational workspace</span>
-            <span className="font-mono text-[10px] text-zinc-700">API · {apiBase}</span>
           </div>
         </footer>
       </div>

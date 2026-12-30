@@ -33,7 +33,7 @@ export function AuthSyncGate({ children }: { children: ReactNode }) {
       <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
         <ErrorState
           title="Could not start your session"
-          message={getErrorMessage(me.error, "The profile sync endpoint did not respond.")}
+          message={getErrorMessage(me.error, "Your session could not be loaded.")}
           hint={getApiErrorHint(status)}
           onRetry={() => void me.refetch()}
         />

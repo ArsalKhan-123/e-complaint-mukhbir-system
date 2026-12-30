@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  ArrowRight,
   Bell,
   BellOff,
   Check,
@@ -36,6 +38,7 @@ import {
   useNotificationsOverview,
 } from "@/hooks/use-notifications";
 import { getErrorMessage } from "@/lib/api/client";
+import { getNotificationTarget } from "@/lib/notification-links";
 import { cn, formatDateTime } from "@/lib/utils";
 import type { AppNotification } from "@/types/operations";
 
@@ -53,6 +56,7 @@ function NotificationList({
   emptyState,
   onMarkRead,
   onDelete,
+  onOpen,
   markingId,
   deletingId,
 }: {
@@ -60,6 +64,7 @@ function NotificationList({
   emptyState: ReactNode;
   onMarkRead: (notification: AppNotification) => void;
   onDelete: (notification: AppNotification) => void;
+  onOpen: (notification: AppNotification) => void;
   markingId: number | null;
   deletingId: number | null;
 }) {
@@ -67,81 +72,98 @@ function NotificationList({
 
   return (
     <ul className="space-y-3">
-      {notifications.map((notification) => (
-        <li key={notification.notificationId}>
-          <Card
-            className={cn(
-              "flex flex-col gap-4 p-4 transition-colors sm:flex-row sm:items-start sm:justify-between sm:p-5",
-              !notification.isRead && "border-[#7c5cff]/25 bg-gradient-to-r from-[#7c5cff]/[0.06] to-card"
-            )}
-          >
-            <div className="flex min-w-0 items-start gap-3.5">
-              <span
-                className={cn(
-                  "mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border",
-                  notification.isRead
-                    ? "border-white/[0.07] bg-white/[0.03] text-zinc-500"
-                    : "border-[#7c5cff]/25 bg-[#7c5cff]/10 text-[#c4b5fd]"
-                )}
-              >
-                <Bell className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={notification.isRead ? "muted" : "default"}>
-                    {notification.isRead ? "Read" : "Unread"}
-                  </Badge>
-                  <span className="font-mono text-[10px] text-zinc-600">
-                    Notification #{notification.notificationId}
-                    {notification.reminderId !== null
-                      ? ` · Reminder #${notification.reminderId}`
-                      : ""}
-                  </span>
+      {notifications.map((notification) => {
+        const target = getNotificationTarget(notification);
+        return (
+          <li key={notification.notificationId}>
+            <Card
+              className={cn(
+                "flex flex-col gap-4 p-4 transition-colors sm:flex-row sm:items-start sm:justify-between sm:p-5",
+                !notification.isRead && "border-[#7c5cff]/25 bg-gradient-to-r from-[#7c5cff]/[0.06] to-card"
+              )}
+            >
+              <div className="flex min-w-0 items-start gap-3.5">
+                <span
+                  className={cn(
+                    "mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl border",
+                    notification.isRead
+                      ? "border-white/[0.07] bg-white/[0.03] text-zinc-500"
+                      : "border-[#7c5cff]/25 bg-[#7c5cff]/10 text-[#c4b5fd]"
+                  )}
+                >
+                  <Bell className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={notification.isRead ? "muted" : "default"}>
+                      {notification.isRead ? "Read" : "Unread"}
+                    </Badge>
+                    <span className="font-mono text-[10px] text-zinc-600">
+                      Notification #{notification.notificationId}
+                      {notification.reminderId !== null
+                        ? ` · Reminder #${notification.reminderId}`
+                        : ""}
+                    </span>
+                  </div>
+                  <Link
+                    href={target.href}
+                    onClick={() => onOpen(notification)}
+                    className="group mt-2 block break-words rounded-md text-sm leading-relaxed text-zinc-100 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    {notification.message}
+                    <span className="ml-1 inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[#c4b5fd] opacity-80 transition-opacity group-hover:opacity-100">
+                      {target.label}
+                      <ArrowRight className="size-3" />
+                    </span>
+                  </Link>
+                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                    Created {formatDateTime(notification.createdAt)}
+                  </p>
                 </div>
-                <p className="mt-2 break-words text-sm leading-relaxed text-zinc-100">
-                  {notification.message}
-                </p>
-                <p className="mt-1.5 text-[11px] text-zinc-500">
-                  Created {formatDateTime(notification.createdAt)}
-                </p>
               </div>
-            </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-              {!notification.isRead ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+                <Button asChild size="sm" variant="secondary">
+                  <Link href={target.href} onClick={() => onOpen(notification)}>
+                    {target.label}
+                    <ArrowRight className="size-3.5" />
+                  </Link>
+                </Button>
+                {!notification.isRead ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onMarkRead(notification)}
+                    disabled={markingId === notification.notificationId}
+                  >
+                    {markingId === notification.notificationId ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Check className="size-3.5" />
+                    )}
+                    Mark read
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   size="sm"
-                  variant="secondary"
-                  onClick={() => onMarkRead(notification)}
-                  disabled={markingId === notification.notificationId}
+                  variant="destructive"
+                  onClick={() => onDelete(notification)}
+                  disabled={deletingId === notification.notificationId}
                 >
-                  {markingId === notification.notificationId ? (
+                  {deletingId === notification.notificationId ? (
                     <Loader2 className="size-3.5 animate-spin" />
                   ) : (
-                    <Check className="size-3.5" />
+                    <Trash2 className="size-3.5" />
                   )}
-                  Mark read
+                  Delete
                 </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                onClick={() => onDelete(notification)}
-                disabled={deletingId === notification.notificationId}
-              >
-                {deletingId === notification.notificationId ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="size-3.5" />
-                )}
-                Delete
-              </Button>
-            </div>
-          </Card>
-        </li>
-      ))}
+              </div>
+            </Card>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -193,6 +215,14 @@ export function NotificationsView() {
     }
   }
 
+  function handleOpen(notification: AppNotification) {
+    if (!notification.isRead) {
+      void markRead.mutateAsync(notification.notificationId).catch(() => {
+        // Navigation should still happen even if marking read fails.
+      });
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="space-y-6" role="status" aria-label="Loading notifications">
@@ -220,14 +250,14 @@ export function NotificationsView() {
     return (
       <div className="space-y-6">
         <PageHeader
-          eyebrow="Module 5 · Inbox"
+          eyebrow="Inbox"
           title="Notifications"
           description="Unread and read reminder notifications for your signed-in account."
         />
         <ErrorState
           title="Could not load notifications"
-          message={getErrorMessage(error, "The Notification endpoint did not respond.")}
-          hint="Confirm the backend is running, your Clerk account has an active dbo.Users profile, and the dbo.AppNotifications table exists."
+          message={getErrorMessage(error, "Notifications could not be loaded.")}
+          hint="Confirm you are signed in with an active account, then try again."
           onRetry={() => void refetch()}
         />
       </div>
@@ -240,7 +270,7 @@ export function NotificationsView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Module 5 · Inbox"
+        eyebrow="Inbox"
         title="Notifications"
         description="Read, mark or remove notifications for your signed-in account. The unread count also drives the topbar bell and sidebar badge."
         actions={
@@ -257,12 +287,10 @@ export function NotificationsView() {
         }
       />
 
-      <Notice tone="info" title="Persisted per-user notifications">
-        Notifications are stored in{" "}
-        <code className="font-mono text-[11px]">dbo.AppNotifications</code> and scoped to your
-        signed-in account by the API, so they survive API restarts. A background worker polls due
-        case reminders every minute, advances the follow-up schedule and inserts a notification for
-        the assigned officer. Marking read or deleting only affects your own notifications.
+      <Notice tone="info" title="Your notifications">
+        Complaint assignments, FIR updates and follow-up reminders for your account appear here.
+        The unread count also appears on the bell in the top bar. Marking a notification as read or
+        deleting it only changes your own inbox.
       </Notice>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -301,11 +329,12 @@ export function NotificationsView() {
             deletingId={deletingId}
             onMarkRead={(notification) => void handleMarkRead(notification)}
             onDelete={setDeleteTarget}
+            onOpen={handleOpen}
             emptyState={
               <EmptyState
                 icon={Inbox}
-                title="No notifications in this server session"
-                description="The notification list is empty right now. Once a reminder is processed and a notification is created in the running API process, it will appear here and in the topbar bell."
+                title="No notifications yet"
+                description="New complaint assignments, FIR updates and follow-up reminders will appear here and in the top bar bell."
                 action={
                   <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()}>
                     <RefreshCw className="size-3.5" />
@@ -324,6 +353,7 @@ export function NotificationsView() {
             deletingId={deletingId}
             onMarkRead={(notification) => void handleMarkRead(notification)}
             onDelete={setDeleteTarget}
+            onOpen={handleOpen}
             emptyState={
               <EmptyState
                 icon={all.length === 0 ? BellOff : CheckCircle2}
@@ -349,11 +379,7 @@ export function NotificationsView() {
             <AlertDialogDescription>
               Notification{" "}
               <span className="font-mono text-zinc-300">#{deleteTarget?.notificationId}</span> will be
-              removed from your persisted notification inbox via{" "}
-              <code className="font-mono text-[11px] text-zinc-300">
-                DELETE /api/Notification/{deleteTarget?.notificationId}
-              </code>
-              . This action cannot be undone.
+              removed from your inbox. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Building2,
   CalendarClock,
+  FilePlus2,
   FolderOpen,
   MapPin,
   RefreshCw,
@@ -80,7 +81,7 @@ function RecentHistory({ history }: { history: HistoryItemDto[] }) {
           <div>
             <CardTitle>Recent complaint activity</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              Latest items from your role-scoped <code className="font-mono text-[11px]">/api/history</code> response.
+              Your most recent complaints and the latest progress on each case.
             </p>
           </div>
           <Button asChild variant="secondary" size="sm">
@@ -94,7 +95,7 @@ function RecentHistory({ history }: { history: HistoryItemDto[] }) {
           {recent.length === 0 ? (
             <div className="px-5 pb-6 text-sm leading-relaxed text-muted-foreground sm:px-6">
               No complaint records are visible for this account yet. Once complaints are linked to
-              your role and the database views return rows, they will appear here.
+              your role, they will appear here.
             </div>
           ) : (
             <ul className="divide-y divide-white/[0.05]">
@@ -145,7 +146,7 @@ function QuickLinks({ role }: { role: string }) {
           ]
         : [
             { href: "/complaints", label: "My complaints", icon: FolderOpen },
-            { href: "/schedules", label: "Schedules", icon: CalendarClock },
+            { href: "/complaints/new", label: "File a complaint", icon: FilePlus2 },
             { href: "/notifications", label: "Notifications", icon: BadgeCheck },
           ];
 
@@ -184,7 +185,7 @@ export function DashboardClient() {
         />
         <ErrorState
           title="Could not load your dashboard"
-          message={getErrorMessage(error, "The dashboard endpoints did not respond.")}
+          message={getErrorMessage(error, "Your dashboard could not be loaded.")}
           hint={getApiErrorHint(status)}
           onRetry={() => void refetch()}
         />
@@ -202,7 +203,7 @@ export function DashboardClient() {
       <PageHeader
         eyebrow={`${roleLabel} workspace`}
         title={`Welcome, ${profile.fullName}`}
-        description="Your role, sections and analytics are resolved by the API from the active Clerk session."
+        description="A live overview of your complaints, recent activity and key performance indicators."
         actions={
           <>
             <Button asChild variant="secondary" size="sm">

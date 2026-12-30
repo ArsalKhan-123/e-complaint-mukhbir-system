@@ -11,8 +11,11 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  ShieldCheck,
   X,
+  XCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState, ErrorState } from "@/components/shared/data-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { SeverityBadge, StatusBadge } from "@/components/shared/status-badge";
@@ -27,9 +30,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  FirReceiptDialog,
+  VerifyDialog,
+  isPendingMukhbirNotification,
+  type VerificationDecision,
+} from "@/components/verification/verification-workbench";
+import { useMe } from "@/hooks/use-account";
 import { useMyHistory } from "@/hooks/use-member4";
+import { useMyMukhbirNotifications } from "@/hooks/use-mukhbir";
 import { getApiErrorHint, getErrorStatus, getErrorMessage } from "@/lib/api/client";
 import { cn, formatDate } from "@/lib/utils";
+import type { FirRecord, MukhbirNotification } from "@/types/operations";
 
 const PAGE_SIZE = 8;
 
@@ -63,11 +75,30 @@ function StatTile({ label, value, tone }: { label: string; value: number; tone: 
 
 export function ComplaintsView() {
   const { data, isLoading, isError, error, refetch, isFetching } = useMyHistory();
+  const { data: profile } = useMe();
+  const isComplainant = profile?.role === "Complainant";
+  const isMukhbir = profile?.role === "Mukhbir";
+  const { data: mukhbirNotifications = [] } = useMyMukhbirNotifications({ enabled: isMukhbir });
   const [search, setSearch] = useState("");
   const [lifecycle, setLifecycle] = useState("all");
   const [page, setPage] = useState(1);
+  const [verifyTarget, setVerifyTarget] = useState<{
+    notification: MukhbirNotification;
+    decision: VerificationDecision;
+  } | null>(null);
+  const [receipt, setReceipt] = useState<{ fir: FirRecord; message: string } | null>(null);
 
   const history = useMemo(() => data ?? [], [data]);
+  const pendingByComplaint = useMemo(() => {
+    const map = new Map<number, MukhbirNotification>();
+    if (!isMukhbir) return map;
+    for (const notification of mukhbirNotifications) {
+      if (isPendingMukhbirNotification(notification)) {
+        map.set(notification.complaintId, notification);
+      }
+    }
+    return map;
+  }, [isMukhbir, mukhbirNotifications]);
 
   const lifecycleOptions = useMemo(() => {
     const set = new Set<string>();
@@ -137,11 +168,11 @@ export function ComplaintsView() {
         <PageHeader
           eyebrow="History"
           title="Complaints"
-          description="Role-scoped complaint history with local search, lifecycle filtering and pagination."
+          description="Every complaint visible to your role with search, lifecycle filtering and pagination."
         />
         <ErrorState
           title="Could not load complaint history"
-          message={getErrorMessage(error, "The history endpoint did not respond.")}
+          message={getErrorMessage(error, "Complaint history could not be loaded.")}
           hint={getApiErrorHint(status)}
           onRetry={() => void refetch()}
         />
@@ -154,7 +185,7 @@ export function ComplaintsView() {
       <PageHeader
         eyebrow="History"
         title="Complaints"
-        description="Every record visible to your role, returned by /api/history. Search, lifecycle filtering and pagination run locally because the endpoint returns the full array."
+        description="Every complaint visible to your role. Use search, lifecycle filters and page controls to find a case."
         actions={
           <>
             <Button
@@ -167,12 +198,14 @@ export function ComplaintsView() {
               <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
               {isFetching ? "Refreshing…" : "Refresh"}
             </Button>
-            <Button asChild size="sm">
-              <Link href="/complaints/new">
-                <FilePlus2 className="size-4" />
-                File a complaint
-              </Link>
-            </Button>
+            {isComplainant ? (
+              <Button asChild size="sm">
+                <Link href="/complaints/new">
+                  <FilePlus2 className="size-4" />
+                  File a complaint
+                </Link>
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -247,7 +280,7 @@ export function ComplaintsView() {
         <EmptyState
           icon={FolderOpen}
           title="No complaints in your scope"
-          description="The API returned an empty history array for this account. Complaints become visible once they exist in the database and fall within your role's scope."
+          description="No complaints fall within your role's scope yet. New complaints will appear here when they are linked to your account."
           action={
             <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()}>
               <RefreshCw className="size-3.5" />
@@ -259,7 +292,7 @@ export function ComplaintsView() {
         <EmptyState
           icon={SearchX}
           title="No complaints match these filters"
-          description="Try a different search term or lifecycle status. All filtering is local over the records returned by the API."
+          description="Try a different search term or lifecycle status."
           action={
             <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
               Clear filters
@@ -282,11 +315,13 @@ export function ComplaintsView() {
                     <th scope="col" className="px-5 py-3.5 font-medium">Lifecycle</th>
                     <th scope="col" className="px-5 py-3.5 font-medium">FIR &amp; officer</th>
                     <th scope="col" className="px-5 py-3.5 font-medium">Incident</th>
-                    <th scope="col" className="px-5 py-3.5 text-right font-medium">Timeline</th>
+                    <th scope="col" className="px-5 py-3.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.05]">
-                  {paged.map((item) => (
+                  {paged.map((item) => {
+                    const pendingNotification = pendingByComplaint.get(item.complaintId);
+                    return (
                     <tr key={item.complaintId} className="group transition-colors hover:bg-white/[0.025]">
                       <td className="px-5 py-4 align-top">
                         <div className="flex items-center gap-2">
@@ -303,8 +338,9 @@ export function ComplaintsView() {
                       <td className="px-5 py-4 align-top">
                         <StatusBadge status={item.derivedLifecycleStatus} />
                         <p className="mt-1.5 text-[11px] text-zinc-500">
-                          Complaint: {item.complaintStatus}
-                          {item.mukhbirResponseStatus ? ` · Mukhbir: ${item.mukhbirResponseStatus}` : ""}
+                          {item.mukhbirResponseStatus
+                            ? `Mukhbir: ${item.mukhbirResponseStatus}`
+                            : "Awaiting Mukhbir review"}
                         </p>
                       </td>
                       <td className="px-5 py-4 align-top">
@@ -324,15 +360,49 @@ export function ComplaintsView() {
                         </p>
                       </td>
                       <td className="px-5 py-4 text-right align-top">
-                        <Button asChild variant="secondary" size="sm">
-                          <Link href={`/complaints/${item.complaintId}`}>
-                            View
-                            <ArrowRight className="size-3.5" />
-                          </Link>
-                        </Button>
+                        <div className="flex flex-col items-end gap-2">
+                          <Button asChild variant="secondary" size="sm">
+                            <Link href={`/complaints/${item.complaintId}`}>
+                              View
+                              <ArrowRight className="size-3.5" />
+                            </Link>
+                          </Button>
+                          {pendingNotification ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={() =>
+                                  setVerifyTarget({
+                                    notification: pendingNotification,
+                                    decision: "Rejected",
+                                  })
+                                }
+                              >
+                                <XCircle className="size-3.5" />
+                                Reject
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                  setVerifyTarget({
+                                    notification: pendingNotification,
+                                    decision: "Verified",
+                                  })
+                                }
+                              >
+                                <ShieldCheck className="size-3.5" />
+                                Verify
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -340,38 +410,76 @@ export function ComplaintsView() {
 
           {/* Mobile cards */}
           <div className="space-y-3 md:hidden">
-            {paged.map((item) => (
-              <Link
-                key={item.complaintId}
-                href={`/complaints/${item.complaintId}`}
-                className="block rounded-2xl border border-white/[0.07] bg-card p-4 outline-none transition-colors hover:border-white/[0.14] focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-mono text-[11px] text-zinc-500">#{item.complaintId}</p>
-                    <p className="mt-0.5 text-sm font-medium text-zinc-100">{item.categoryName}</p>
+            {paged.map((item) => {
+              const pendingNotification = pendingByComplaint.get(item.complaintId);
+              return (
+                <div
+                  key={item.complaintId}
+                  className="rounded-2xl border border-white/[0.07] bg-card p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[11px] text-zinc-500">#{item.complaintId}</p>
+                      <p className="mt-0.5 text-sm font-medium text-zinc-100">{item.categoryName}</p>
+                    </div>
+                    <StatusBadge status={item.derivedLifecycleStatus} />
                   </div>
-                  <StatusBadge status={item.derivedLifecycleStatus} />
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <SeverityBadge severity={item.severityLevel} />
+                    {item.firNumber ? (
+                      <span className="font-mono text-[11px] text-zinc-400">{item.firNumber}</span>
+                    ) : null}
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-zinc-400">
+                    {item.areaName} · {item.stationName}
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {formatDate(item.incidentDateTime)}
+                    {item.officerName ? ` · ${item.officerName}` : ""}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                      href={`/complaints/${item.complaintId}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#c4b5fd] hover:text-white"
+                    >
+                      Open timeline
+                      <ArrowRight className="size-3.5" />
+                    </Link>
+                    {pendingNotification ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          onClick={() =>
+                            setVerifyTarget({
+                              notification: pendingNotification,
+                              decision: "Rejected",
+                            })
+                          }
+                        >
+                          <XCircle className="size-3.5" />
+                          Reject
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            setVerifyTarget({
+                              notification: pendingNotification,
+                              decision: "Verified",
+                            })
+                          }
+                        >
+                          <ShieldCheck className="size-3.5" />
+                          Verify
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <SeverityBadge severity={item.severityLevel} />
-                  {item.firNumber ? (
-                    <span className="font-mono text-[11px] text-zinc-400">{item.firNumber}</span>
-                  ) : null}
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-                  {item.areaName} · {item.stationName}
-                </p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  {formatDate(item.incidentDateTime)}
-                  {item.officerName ? ` · ${item.officerName}` : ""}
-                </p>
-                <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#c4b5fd]">
-                  Open timeline
-                  <ArrowRight className="size-3.5" />
-                </span>
-              </Link>
-            ))}
+              );
+            })}
           </div>
 
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
@@ -410,6 +518,22 @@ export function ComplaintsView() {
           </div>
         </>
       )}
+
+      {verifyTarget ? (
+        <VerifyDialog
+          key={`${verifyTarget.notification.notificationId}-${verifyTarget.decision}`}
+          notification={verifyTarget.notification}
+          decision={verifyTarget.decision}
+          onClose={() => setVerifyTarget(null)}
+          onVerified={(message, fir) => {
+            setVerifyTarget(null);
+            toast.success(message || "Decision recorded.");
+            if (fir) setReceipt({ fir, message });
+          }}
+        />
+      ) : null}
+
+      {receipt ? <FirReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );
 }

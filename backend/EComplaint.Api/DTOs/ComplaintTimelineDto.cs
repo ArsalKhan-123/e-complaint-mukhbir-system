@@ -42,6 +42,7 @@ public sealed record ComplaintTimelineDto(
     string ComplaintStatus,
     string DerivedLifecycleStatus,
     DateTime ComplaintCreatedAt,
+    int? FirId,
     string? FirNumber,
     DateTime? FirRegisteredAt,
     string? AssignedOfficerName,

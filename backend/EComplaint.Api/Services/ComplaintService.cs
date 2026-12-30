@@ -179,6 +179,17 @@ public sealed class ComplaintService
                 notificationId = notifyResult is null || notifyResult == DBNull.Value
                     ? null
                     : Convert.ToInt32(notifyResult);
+
+                const string appNotifySql = """
+                    INSERT INTO dbo.AppNotifications (UserId, ReminderId, Message, IsRead)
+                    VALUES (@UserId, NULL, @Message, 0);
+                    """;
+
+                await using var appNotifyCmd = new SqlCommand(appNotifySql, connection, tx);
+                appNotifyCmd.Parameters.Add("@UserId", SqlDbType.Int).Value = mukhbirUserId.Value;
+                appNotifyCmd.Parameters.Add("@Message", SqlDbType.NVarChar, 500).Value =
+                    $"New complaint #{complaintId} in {areaName} is waiting for your verification.";
+                await appNotifyCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await tx.CommitAsync(cancellationToken);

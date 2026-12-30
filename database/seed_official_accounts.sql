@@ -217,3 +217,92 @@ BEGIN
     SET @StaffId += 1;
 END
 GO
+
+-- Keep one official Clerk-linked Punjab Mukhbir and one official Police Officer active.
+-- Older seeded Punjab staff are retained for history, reassigned to the official staff,
+-- and deactivated so complaints and FIR alerts always route to the accounts used for sign-in.
+SET NOCOUNT ON;
+
+DECLARE @PunjabAreaId INT,
+        @OfficialMukhbirId INT,
+        @OfficialOfficerUserId INT,
+        @OfficialOfficerId INT,
+        @OldMukhbirId INT,
+        @OldOfficerUserId INT,
+        @OldOfficerId INT;
+
+SELECT @PunjabAreaId = AreaId
+FROM dbo.Areas
+WHERE AreaName = N'Punjab';
+
+SELECT @OfficialMukhbirId = UserId
+FROM dbo.Users
+WHERE ClerkUserId = N'user_3O9Hk9ulhhtlQYmlDQUCk8MlZ8K';
+
+SELECT @OfficialOfficerUserId = UserId
+FROM dbo.Users
+WHERE ClerkUserId = N'user_3O9K5iaGAlHEtoBQbhOht9QtedO';
+
+SELECT @OfficialOfficerId = OfficerId
+FROM dbo.PoliceOfficers
+WHERE UserId = @OfficialOfficerUserId;
+
+SELECT @OldMukhbirId = UserId
+FROM dbo.Users
+WHERE ClerkUserId = N'user_3NyXztr2e8cc4TbNLdtcNj1abib';
+
+SELECT @OldOfficerUserId = UserId
+FROM dbo.Users
+WHERE ClerkUserId = N'user_3NyY06QvOEP8l6XAV3n48lnx9Lm';
+
+SELECT @OldOfficerId = OfficerId
+FROM dbo.PoliceOfficers
+WHERE UserId = @OldOfficerUserId;
+
+IF @PunjabAreaId IS NOT NULL
+   AND @OfficialMukhbirId IS NOT NULL
+   AND @OfficialOfficerUserId IS NOT NULL
+   AND @OfficialOfficerId IS NOT NULL
+BEGIN
+    IF @OldMukhbirId IS NOT NULL AND @OldMukhbirId <> @OfficialMukhbirId
+    BEGIN
+        UPDATE dbo.MukhbirNotifications
+        SET MukhbirUserId = @OfficialMukhbirId
+        WHERE MukhbirUserId = @OldMukhbirId;
+
+        UPDATE dbo.FIRS
+        SET VerifiedByMukhbirId = @OfficialMukhbirId
+        WHERE VerifiedByMukhbirId = @OldMukhbirId;
+
+        UPDATE dbo.AppNotifications
+        SET UserId = @OfficialMukhbirId
+        WHERE UserId = @OldMukhbirId;
+
+        UPDATE dbo.Users
+        SET IsActive = 0
+        WHERE UserId = @OldMukhbirId;
+    END
+
+    IF @OldOfficerId IS NOT NULL AND @OldOfficerId <> @OfficialOfficerId
+    BEGIN
+        UPDATE dbo.CaseSchedules
+        SET AssignedOfficerId = @OfficialOfficerId
+        WHERE AssignedOfficerId = @OldOfficerId;
+
+        UPDATE dbo.PoliceOfficers
+        SET IsActive = 0
+        WHERE OfficerId = @OldOfficerId;
+    END
+
+    IF @OldOfficerUserId IS NOT NULL AND @OldOfficerUserId <> @OfficialOfficerUserId
+    BEGIN
+        UPDATE dbo.AppNotifications
+        SET UserId = @OfficialOfficerUserId
+        WHERE UserId = @OldOfficerUserId;
+
+        UPDATE dbo.Users
+        SET IsActive = 0
+        WHERE UserId = @OldOfficerUserId;
+    END
+END
+GO

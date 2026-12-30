@@ -29,6 +29,7 @@ export function useNotificationsOverview() {
       ]);
       return { all, unread };
     },
+    refetchInterval: 20_000,
     retry: 1,
   });
 }
